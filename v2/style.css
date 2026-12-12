@@ -7,8 +7,7 @@
 :root {
   --ink: #19191c;
   --paper: #f8f8f4;
-  --yellow: #ffda55;
-  --purple: #bdb4ff;
+  --gold: #ffcd36;
   --muted: #62626a;
   font:
     600 clamp(16px, 1.45vw, 21px)/1.5 Jakarta,
@@ -63,8 +62,7 @@ header,
 .hint,
 .caption,
 i,
-.check,
-.arrows {
+.check {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -119,7 +117,7 @@ main {
   min-height: calc(100dvh - clamp(76px, 12dvh, 115px));
   display: grid;
   align-items: center;
-  padding: 2vh 5vw 7vh;
+  padding: 1vh 5vw 3vh;
   outline: 0;
 }
 section {
@@ -141,7 +139,7 @@ output {
 }
 h1 {
   font-size: clamp(36px, min(5.1vw, 7.7dvh), 78px);
-  margin-bottom: clamp(25px, 5dvh, 64px);
+  margin-bottom: clamp(25px, 4dvh, 64px);
 }
 h2 {
   font-size: clamp(28px, 3vw, 46px);
@@ -162,15 +160,9 @@ h2 {
   gap: 1.35em;
   letter-spacing: -0.02em;
 }
-.yellow {
-  background: var(--yellow);
-}
-.purple {
-  background: var(--purple);
-}
 .art {
   width: 95%;
-  height: clamp(160px, 29dvh, 290px);
+  height: clamp(160px, 24dvh, 290px);
   overflow: visible;
 }
 .caption {
@@ -243,9 +235,7 @@ i svg:not(.art) {
   top: 0;
   font-size: 0.85rem;
 }
-#back svg,
-.out svg:first-child,
-.in svg:last-child {
+#back svg {
   transform: rotate(180deg);
 }
 #back + section {
@@ -301,29 +291,7 @@ section > .primary,
 .choose .card {
   justify-content: center;
   gap: 0.3em;
-  padding-block: 12%;
-}
-.arrows {
-  font-size: clamp(55px, 8vw, 96px);
-  gap: 0.55em;
-}
-.arrows svg {
-  animation: shift 1.8s infinite ease-in-out;
-}
-.out svg:first-child,
-.in svg:last-child {
-  --move: -0.22em;
-}
-@keyframes shift {
-  0%,
-  80%,
-  100% {
-    translate: 0;
-  }
-  45%,
-  55% {
-    translate: var(--move, 0.22em);
-  }
+  padding-block: 5%;
 }
 .lesson {
   display: grid;
@@ -331,27 +299,6 @@ section > .primary,
   gap: 4%;
   align-items: center;
   text-align: left;
-}
-.movie {
-  background: var(--yellow);
-  border-radius: 26px;
-  overflow: hidden;
-}
-video {
-  display: block;
-  width: 100%;
-  aspect-ratio: 960/448;
-}
-.movie .arrows {
-  font-size: clamp(38px, 5vw, 70px);
-  gap: 1.4em;
-  padding: 0.08em;
-}
-.movie .arrows svg {
-  animation-play-state: paused;
-}
-.movie.running .arrows svg {
-  animation-play-state: running;
 }
 .copy {
   gap: 0.8rem;
@@ -381,19 +328,13 @@ output {
   margin: 2rem 0;
 }
 #bar,
-#zone,
 #marker {
   position: absolute;
   height: 100%;
   border-radius: 12px;
 }
 #bar {
-  background: var(--purple);
-}
-#zone {
-  width: 20%;
-  background: linear-gradient(to right, #36ba79 var(--held, 0%), #99ecb3 0);
-  border: 2px solid #268456;
+  background: var(--gold);
 }
 #marker {
   background: #17171a;
@@ -485,10 +426,6 @@ dialog::backdrop {
     padding: 4%;
     align-content: center;
   }
-  .choose .arrows {
-    grid-row: span 2;
-    font-size: 8vw;
-  }
   .lesson {
     grid-template-columns: 1fr;
     gap: 22px;
@@ -562,5 +499,306 @@ dialog::backdrop {
   .choose h1,
   .live h1 {
     font-size: min(4.8vw, 6.4vh);
+  }
+}
+.card {
+  background: white;
+  border: 1.5px solid #deded9;
+  box-shadow: 0 5px 14px #25252306;
+}
+.card:active {
+  background: #f2f2ef;
+}
+#ranking {
+  margin: clamp(15px, 3vh, 40px) auto 0;
+  text-align: left;
+  font-size: clamp(14px, 1.2vw, 19px);
+  font-weight: 550;
+  color: var(--muted);
+}
+#ranking b {
+  display: block;
+  color: var(--ink);
+  font-size: 1.2em;
+  letter-spacing: -0.035em;
+}
+#ranking canvas {
+  width: clamp(98px, 15dvh, 155px) !important;
+  height: auto !important;
+  border-radius: 10px;
+  image-rendering: pixelated;
+}
+.ranking canvas {
+  display: block;
+  width: min(40vh, 85vw) !important;
+  height: auto !important;
+  margin: 3vh auto;
+  image-rendering: pixelated;
+}
+.standings iframe {
+  width: 100%;
+  height: calc(85dvh - 96px);
+  border: none;
+  border-radius: 16px;
+}
+.grip {
+  width: 100%;
+  height: auto;
+  overflow: hidden;
+}
+.choose .grip {
+  height: min(27vh, 260px);
+}
+.hand {
+  animation: grasp 3.4s ease-in-out infinite;
+}
+.force-arrow {
+  animation: direction 3.4s ease-in-out infinite;
+}
+.tug {
+  --from: -24px -28px;
+  --travel: -30px;
+}
+.press {
+  --from: -44px 4px;
+  --travel: 14px;
+}
+@keyframes grasp {
+  0%,
+  10%,
+  100% {
+    translate: var(--from);
+  }
+  35%,
+  85% {
+    translate: 0 0;
+  }
+}
+@keyframes direction {
+  0%,
+  24%,
+  95%,
+  100% {
+    opacity: 0;
+    translate: 0;
+  }
+  35% {
+    opacity: 1;
+    translate: 0;
+  }
+  62%,
+  82% {
+    opacity: 1;
+    translate: var(--travel);
+  }
+}
+.game-list {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 2vw;
+}
+.game-list .card {
+  padding: 5% 5% 9%;
+  justify-content: flex-start;
+}
+.game-list strong {
+  font-size: clamp(23px, 2.6vw, 38px);
+}
+.game-list canvas {
+  width: 100%;
+  border-radius: 20px;
+  aspect-ratio: 1.175;
+  background: #eee;
+}
+.playing {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(260px, 1fr);
+  align-items: center;
+  gap: 2vh 3vw;
+  width: min(100%, 118vh);
+}
+.arena {
+  min-width: 0;
+}
+.event-game-guide,
+.eyebrow,
+.event-game-side-rail {
+  display: none;
+}
+.event-game-canvas-wrap {
+  position: relative;
+  overflow: hidden;
+  border-radius: 22px;
+  margin: auto;
+}
+#eventGameCanvas {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.event-game-overlay {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  background: #1112;
+}
+.event-game-overlay-message {
+  display: grid;
+  gap: 0.5em;
+  padding: 1em;
+  background: #fffffff5;
+  border-radius: 16px;
+  width: 85%;
+  margin: auto;
+  font-size: clamp(14px, 1.4vw, 21px);
+}
+.event-game-overlay-message strong {
+  font-size: 1.3em;
+}
+.is-hidden {
+  display: none;
+}
+.controls {
+  display: grid;
+  gap: 1em;
+  font-size: clamp(14px, 1.4vw, 20px);
+}
+.event-game-result,
+.event-game-live-force {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.event-game-force-track {
+  width: 100%;
+  background: #ddd;
+  position: relative;
+  height: 30px;
+  border-radius: 6px;
+  overflow: hidden;
+  margin-top: 0.45em;
+}
+.event-game-force-ready-zone,
+.event-game-force-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+}
+.event-game-force-ready-zone {
+  left: 42%;
+  width: 16%;
+  background: #4bcc81;
+}
+.event-game-force-fill {
+  background: #15171b55;
+  border-right: 5px solid black;
+}
+.event-game-presets > div {
+  display: flex;
+  gap: 0.35em;
+  margin-top: 0.4em;
+}
+.event-game-presets button {
+  background: white;
+  border-radius: 12px;
+  flex: 1;
+  border: 1px solid #ddd;
+}
+.event-game-presets .is-selected {
+  background: var(--ink);
+  color: white;
+}
+.playing .sim {
+  grid-column: 1/-1;
+  width: 100%;
+  margin: 0 auto;
+  font-size: 16px;
+}
+@media (orientation: landscape) and (min-width: 741px) {
+  #back + section.playing {
+    padding: 0;
+  }
+  .playing {
+    width: min(100%, 112vh);
+  }
+  .playing:has(.sim) {
+    width: min(100%, 108vh);
+  }
+  .playing:has(.sim) .event-game-canvas-wrap {
+    width: min(100%, 70vh);
+  }
+  .playing .event-game-canvas-wrap {
+    width: min(100%, 82vh);
+  }
+  main:has(.playing) {
+    padding-block: 0 2vh;
+  }
+  .playing .sim input {
+    height: 38px;
+  }
+  #back {
+    z-index: 1;
+  }
+}
+@media (orientation: portrait), (max-width: 740px) {
+  .game-list {
+    grid-template-columns: 1fr;
+    gap: 1rem;
+  }
+  .game-list .card {
+    padding: 3%;
+    min-height: 0;
+    gap: 5%;
+    text-align: left;
+  }
+  .game-list canvas {
+    width: 34%;
+  }
+  .choose .grip {
+    grid-row: span 2;
+    height: auto;
+  }
+  .lesson .grip {
+    max-height: 30vh;
+  }
+  .playing {
+    grid-template-columns: 1fr;
+    width: min(100%, 55vh);
+  }
+  .controls {
+    gap: 0.6em;
+  }
+  .controls h2 {
+    font-size: 22px;
+  }
+  .controls p {
+    font-size: 14px;
+  }
+  .playing .sim {
+    font-size: 14px;
+  }
+}
+@media (orientation: landscape) and (max-height: 660px) {
+  .home .card {
+    padding-block: 4%;
+    gap: 1em;
+  }
+  .home .art {
+    height: 23dvh;
+  }
+}
+@media (orientation: portrait), (max-width: 740px) {
+  .home .card {
+    min-height: clamp(140px, 21dvh, 270px);
+  }
+  .home h1 {
+    margin-bottom: 3dvh;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .force-arrow,
+  .hand {
+    animation: none;
   }
 }

@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "build": "vite build && vite build v2 --base=./ --outDir ../dist/v2",
     "preview": "vite preview",
     "provision:venues": "node scripts/provision-venue-accounts.mjs"
   },

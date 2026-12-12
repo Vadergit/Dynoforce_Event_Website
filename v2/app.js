@@ -1,10 +1,13 @@
-import { arrow, artwork, tap } from "./art.js";
+import QRCode from "qrcode";
+import { games, previews, playGame } from "./games.js";
+import { hands } from "./hands.js";
+import { arrow, artwork } from "./art.js";
 import { connect } from "./grip.js";
 
 const $ = (selector) => document.querySelector(selector);
 const main = $("main");
 const dialog = $("dialog");
-let page, game, pull, name, warm, attempts, demo, disconnect;
+let engine, page, game, pull, name, warm, attempts, demo, disconnect;
 let force = 0,
   idle,
   frame,
@@ -14,25 +17,29 @@ const direction = () => (pull ? "Ziehen" : "Drücken");
 const action = () =>
   pull ? "Zieh die Hände auseinander." : "Drück die Hände zusammen.";
 const kg = (value) => value.toFixed(1).replace(".", ",") + " kg";
-const arrows = (outward) =>
-  `<span class="arrows ${outward ? "out" : "in"}">${arrow}${arrow}</span>`;
+const leaderboard = new URL("../#/e/event-1793444727395", location.href).href;
+const timeouts = { result: 15000, live: 30000, playing: 30000, pause: 45000 };
+let lastForce = 0;
 const button = (id, label) =>
   `<button class="primary" id="${id}">${label} ${arrow}</button>`;
 
 function activity() {
   clearTimeout(idle);
   if (page !== "home" || dialog.open)
-    idle = setTimeout(home, page === "result" ? 30000 : 90000);
+    idle = setTimeout(home, timeouts[page] ?? 45000);
 }
 for (const event of ["pointerdown", "input", "keydown"])
   document.addEventListener(event, activity);
 
 function show(next, html, back) {
+  engine?.stop();
+  engine = null;
+  lastForce = 0;
   clearTimeout(countdown);
   cancelAnimationFrame(frame);
   sample = null;
   page = next;
-  $("#connect").disabled = ["count", "live"].includes(page);
+  $("#connect").disabled = ["count", "live", "playing"].includes(page);
   main.innerHTML = `${back ? '<button id="back">' + arrow + "Zurück</button>" : ""}
     <section class="${next}">${html}</section>`;
   if (back) $("#back").onclick = back;
@@ -43,6 +50,7 @@ function show(next, html, back) {
 
 function home() {
   dialog.close();
+  game = null;
   name = "";
   if (demo) force = 0;
   warm = demo = false;
@@ -51,22 +59,68 @@ function home() {
     "home",
     `<h1>Was möchtest du tun?</h1>
     <div class="choices">
-      <button id="play" class="card yellow">${artwork(true)}
-        <span class="caption"><span><strong>Spielen</strong>Triff mit deiner Kraft das Ziel.</span><i>${arrow}</i></span>
+      <button id="play" class="card">${artwork(true)}
+        <span class="caption"><span><strong>Spielen</strong>Wähle eines von drei Spielen.</span><i>${arrow}</i></span>
       </button>
-      <button id="measure" class="card purple">${artwork(false)}
+      <button id="measure" class="card">${artwork(false)}
         <span class="caption"><span><strong>Kraft messen</strong>Finde heraus, wie stark du bist.</span><i>${arrow}</i></span>
       </button>
-    </div><p class="hint">${tap} Tippe auf eine Karte, um zu starten.</p>`,
+    </div>
+    <button id="ranking"><canvas aria-label="QR-Code zur Rangliste"></canvas>
+      <span><b>Kraftreaktor Challenge</b>Rangliste scannen oder antippen</span> ${arrow}</button>`,
   );
-  $("#play").onclick = () => {
-    game = true;
-    prepare();
+  QRCode.toCanvas($("#ranking canvas"), leaderboard, { scale: 5, margin: 4 });
+  $("#ranking").onclick = () => {
+    show(
+      "ranking",
+      `<h1>Kraftreaktor Challenge</h1>
+    <p>Scanne den Code für die Kraft-Rangliste.</p><canvas></canvas>
+    ${button("view", "Rangliste hier ansehen")}`,
+      home,
+    );
+    $("#view").onclick = () => {
+      show(
+        "standings",
+        `<iframe title="Kraftreaktor Rangliste" src="${leaderboard}"></iframe>`,
+        home,
+      );
+      const board = $("iframe");
+      board.onload = () => {
+        for (const event of ["pointerdown", "scroll", "keydown"])
+          board.contentDocument?.addEventListener(event, activity, true);
+      };
+    };
+    QRCode.toCanvas($(".ranking canvas"), leaderboard, {
+      scale: 10,
+      margin: 4,
+    });
   };
+  $("#play").onclick = selectGame;
   $("#measure").onclick = () => {
     game = false;
     prepare();
   };
+}
+
+function selectGame() {
+  show(
+    "games",
+    `<h1>Was möchtest du spielen?</h1><div class="game-list">${Object.entries(
+      games,
+    )
+      .map(
+        ([id, [title, subtitle]]) =>
+          `<button class="card" id="${id}"><canvas></canvas><span><strong>${title}</strong>${subtitle}</span></button>`,
+      )
+      .join("")}</div>`,
+    home,
+  );
+  engine = previews();
+  for (const id of Object.keys(games))
+    $("#" + id).onclick = () => {
+      game = id;
+      prepare();
+    };
 }
 
 function prepare() {
@@ -77,7 +131,7 @@ function prepare() {
     <input id="name" placeholder="Name eingeben" maxlength="22" autocomplete="off" required>
     <label class="check"><input type="checkbox" required>Ich bin aufgewärmt.</label>
     ${button("next", "Weiter")}</form>`,
-    home,
+    game ? selectGame : home,
   );
   const input = $("#name"),
     check = $(".check input");
@@ -103,10 +157,8 @@ function choose() {
     <div class="choices">
     ${[true, false]
       .map(
-        (
-          out,
-        ) => `<button class="card ${out ? "yellow" : "purple"}" id="${out ? "pull" : "push"}">
-      ${arrows(out)}<strong>${out ? "Ziehen" : "Drücken"}</strong>
+        (out) => `<button class="card" id="${out ? "pull" : "push"}">
+      ${hands(out)}<strong>${out ? "Ziehen" : "Drücken"}</strong>
       ${out ? "Hände auseinander" : "Hände zusammen"}</button>`,
       )
       .join("")}</div>`,
@@ -130,24 +182,16 @@ function guide() {
     "guide",
     `<h1>So geht’s</h1>
     <div class="lesson">
-      <div class="movie"><video muted autoplay playsinline loop src="./${pull ? "pull" : "push"}.mp4"></video>${arrows(pull)}</div>
+      ${hands(pull)}
       <div class="copy"><h2>${direction()}</h2>
       <p>${pull ? "Hake die Finger beider Hände oben in die inneren Mulden." : "Lege die Handflächen aussen an die schrägen Seiten."}</p>
       <p><b>${action()}</b></p>
-      <p>${game ? "Halte den Zeiger im grünen Feld. Du hast 20 Sekunden." : "Du hast drei Versuche. Dein bester zählt."}</p>
+      <p>${game ? games[game][2] : "Du hast drei Versuche. Dein bester zählt."}</p>
       ${button("start", disconnect ? (game ? "Spiel starten" : "Messung starten") : "Griff verbinden")}
       ${disconnect ? "" : '<button id="demo">Ohne Griff ausprobieren</button>'}</div>
     </div>`,
     choose,
   );
-  const video = $("video");
-  video.onplaying = () => {
-    $(".movie")?.classList.add("running");
-  };
-  video.onpause = () => {
-    if (video.isConnected) video.controls = true;
-  };
-  video.play().catch(() => (video.controls = true));
   $("#start").onclick = () => (disconnect ? begin() : connection());
   if ($("#demo"))
     $("#demo").onclick = () => {
@@ -158,10 +202,22 @@ function guide() {
 
 function begin() {
   if (demo) force = 0;
+  if (game) {
+    show(
+      "playing",
+      `<div class="arena"></div><div class="controls"><h2>${games[game][0]}</h2><p class="gameHint"></p></div>
+    ${demo ? '<label class="sim">Demo · Kraft mit dem Regler steuern<input type="range" min="0" step=".1" value="0"></label>' : ""}`,
+      guide,
+    );
+    engine = playGame($(".playing"), game, demo, pull);
+    sample = engine.update;
+    sample(force * (pull ? 1 : -1));
+    return;
+  }
   let n = 3;
   show(
     "count",
-    `<h2>${game ? "Zielspiel" : "Versuch " + (attempts.length + 1) + " von 3"}</h2>
+    `<h2>Versuch ${attempts.length + 1} von 3</h2>
     <strong id="number">3</strong><p>Halte den Griff noch locker.</p>`,
     guide,
   );
@@ -181,29 +237,21 @@ function begin() {
 function live() {
   show(
     "live",
-    `<h1>${game ? "Triff das grüne Feld" : "Jetzt " + direction().toLowerCase() + "!"}</h1>
+    `<h1>Jetzt ${direction().toLowerCase()}!</h1>
     <div class="board"><b id="status"></b>
       <output>0,0 kg</output>
-      <div class="track"><div id="zone"></div><div id="bar"></div><div id="marker"></div></div>
+      <div class="track"><div id="bar"></div><div id="marker"></div></div>
       <p id="tip">${action()}</p>
     </div>
-    ${demo ? '<label class="sim">Demo · Kraft mit dem Regler simulieren<input type="range" min="0" max="' + (game ? 10 : 60) + '" step=".1" value="0"></label>' : ""}`,
+    ${demo ? '<label class="sim">Demo · Kraft mit dem Regler simulieren<input type="range" min="0" max="60" step=".1" value="0"></label>' : ""}`,
     guide,
   );
   let peak = 0,
-    released,
-    points = 0,
-    held = 0;
-  const targets = [35, 65, 25, 75, 45];
-  const start = performance.now();
-  let last = start;
+    released;
   const status = $("#status"),
-    zone = $("#zone"),
     tip = $("#tip");
-  zone.hidden = !game;
-  $("#bar").hidden = game;
   sample = (value) => {
-    if (!game && value >= 2) {
+    if (value >= 2) {
       peak = Math.max(value, peak);
       released = null;
     }
@@ -214,52 +262,30 @@ function live() {
       force = Number(slider.value) * (pull ? 1 : -1);
       sample(Math.abs(force));
     };
-    if (!game)
-      slider.onchange = () => {
-        force = 0;
-        slider.value = 0;
-      };
+    slider.onchange = () => {
+      force = 0;
+      slider.value = 0;
+    };
   }
   function update(now) {
     const value = force * (pull ? 1 : -1);
-    const percent = Math.max(0, Math.min(100, value * (game ? 10 : 100 / 60)));
+    const percent = Math.max(0, Math.min(100, value * (100 / 60)));
     $("output").textContent = kg(Math.max(0, value));
     $("#marker").style.left = $("#bar").style.width = percent + "%";
     let hint = action();
-    if (game) {
-      const seconds = Math.ceil(20 - (now - start) / 1000);
-      if (seconds <= 0) return result(points);
-      const target = targets[points % targets.length];
-      zone.style.left = target - 10 + "%";
-      if (Math.abs(percent - target) <= 10) {
-        held += Math.min(100, now - last);
-        hint = "So halten!";
-        if (held >= 750) {
-          points++;
-          held = 0;
+    status.textContent =
+      "Versuch " + (attempts.length + 1) + " von 3 · Bestwert " + kg(peak);
+    if (peak) {
+      hint = "Zum Beenden locker lassen.";
+      if (Math.abs(value) < 2) {
+        released ??= now;
+        if (now - released >= 600) {
+          attempts.push(peak);
+          return attempts.length === 3 ? result() : pause();
         }
-      } else {
-        held = 0;
-        hint = percent < target ? "Etwas mehr Kraft" : "Etwas weniger Kraft";
-      }
-      zone.style.setProperty("--held", (held / 750) * 100 + "%");
-      status.textContent = seconds + " s · " + points + " Treffer";
-    } else {
-      status.textContent =
-        "Versuch " + (attempts.length + 1) + " von 3 · Bestwert " + kg(peak);
-      if (peak) {
-        hint = "Zum Beenden locker lassen.";
-        if (Math.abs(value) < 2) {
-          released ??= now;
-          if (now - released >= 600) {
-            attempts.push(peak);
-            return attempts.length === 3 ? result() : pause();
-          }
-        } else released = null;
-      } else if (demo) hint = "Schiebe den Regler und lass ihn los.";
-    }
+      } else released = null;
+    } else if (demo) hint = "Schiebe den Regler und lass ihn los.";
     tip.textContent = value <= -2 ? "Andere Richtung! " + action() : hint;
-    last = now;
     frame = requestAnimationFrame(update);
   }
   frame = requestAnimationFrame(update);
@@ -275,13 +301,13 @@ function pause() {
   $("#again").onclick = begin;
 }
 
-function result(points) {
+function result() {
   show(
     "result",
     `<h1>Geschafft, <span id="who"></span>!</h1>
-    <p>${demo ? "Demo · " : ""}${game ? "Zielspiel" : "Dein bester Versuch"} · ${direction()}</p>
-    <strong class="score">${game ? points + " Treffer" : kg(Math.max(...attempts))}</strong>
-    ${game ? "" : "<p>" + attempts.map(kg).join(" · ") + "</p>"}
+    <p>${demo ? "Demo · " : ""}Dein bester Versuch · ${direction()}</p>
+    <strong class="score">${kg(Math.max(...attempts))}</strong>
+    <p>${attempts.map(kg).join(" · ")}</p>
     <div class="actions"><button id="again">Noch einmal</button>${button("done", "Fertig")}</div>`,
   );
   $("#who").textContent = name.trim();
@@ -314,6 +340,7 @@ function setConnected(stop) {
   if (
     page === "guide" ||
     page === "count" ||
+    page === "playing" ||
     page === "live" ||
     page === "pause" ||
     page === "result"
@@ -337,7 +364,14 @@ $("#pair").onclick = async () => {
         if (!demo) {
           force = value;
           sample?.(value * (pull ? 1 : -1));
-          if (Math.abs(value) >= 2 && page === "live") activity();
+          // Ignore the constant BLE stream, zero drift and a stuck grip.
+          if (
+            ["live", "playing"].includes(page) &&
+            Math.abs(value - lastForce) > 0.6
+          ) {
+            if (Math.abs(value) > 0.8 || Math.abs(lastForce) > 0.8) activity();
+            lastForce = value;
+          }
         }
       },
       () => {
