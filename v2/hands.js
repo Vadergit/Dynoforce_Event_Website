@@ -2,8 +2,7 @@
 export function hands(pull) {
   const half = `<path d="M105 148V130Q105 123 114 118L177 83Q182 80 188 80H218V155H112Q105 155 105 148Z" fill="#f9fafb"/>
   <path d="M114 134L182 95H209V145H114Z" fill="#e3e6e8" stroke="#b8bec2" stroke-width="2"/>
-  <path d="M162 92L179 83L198 83L181 92Z" fill="#28292b"/>
-  <path d="M135 108l14-8m-30 18 8-5" stroke="#787e83" stroke-width="5"/>`;
+`;
   const hand = pull
     ? `
     <path d="M4 86L94 68Q108 65 124 52L144 40Q155 33 168 37L197 50Q208 55 208 68V85H193L188 68L165 65Q157 83 135 89L106 94L4 129" fill="#fff"/>
@@ -18,6 +17,7 @@ export function hands(pull) {
     <ellipse cx="220" cy="162" rx="107" ry="5" stroke="none" fill="#17191b" opacity=".09"/>
     ${side}<g transform="translate(440 0) scale(-1 1)">${side}</g>
     <text x="241" y="137" font-size="12" letter-spacing="-.4" stroke="none" fill="#53575c">DynoGrip</text>
-    <circle cx="196" cy="131" r="5" fill="#ffcb27" stroke-width="2"/>
+    <rect x="193" y="107" width="6" height="16" rx="3" stroke-width="1.5" fill="#fff"/>
+    <circle cx="196" cy="133" r="4" fill="#ffcb27" stroke-width="2"/>
   </svg>`;
 }

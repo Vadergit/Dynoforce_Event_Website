@@ -6,7 +6,7 @@ import {
 
 export const games = {
   flappy: [
-    "Flappy Battle",
+    "Flappy Bird",
     "Fliege durch die Lücken.",
     "Mehr Kraft lässt den Vogel steigen, weniger Kraft lässt ihn sinken.",
   ],
@@ -16,7 +16,7 @@ export const games = {
     "Lass nach dem Start locker. Gib Kraft zum Springen und lass nach jedem Sprung wieder locker.",
   ],
   pong: [
-    "Force Pong",
+    "Pong",
     "Spiele gegen den Computer.",
     "Mehr Kraft bewegt den Schläger nach oben, weniger Kraft nach unten.",
   ],
@@ -65,11 +65,14 @@ export function playGame(root, id, demo, pull) {
   const result = find(".event-game-result");
   const details = root.querySelector(".controls");
   details.append(result, meter, presets);
+  if (demo) details.append(root.querySelector(".sim"));
   presets.querySelector("span").textContent = "Maximale Kraft im Spiel";
   const overlay = find("#eventGameOverlay");
   const slider = root.querySelector("input");
   const hint = root.querySelector(".gameHint");
   const config = games[id];
+  find("canvas").setAttribute("aria-label", config[0] + " Spielfeld");
+  find(".event-game-canvas-wrap").style.removeProperty("max-width");
   hint.textContent = config[2];
   let limit = Number(presets.querySelector(".is-selected").dataset.gamePreset);
   function update(value) {

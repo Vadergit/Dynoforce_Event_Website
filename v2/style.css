@@ -610,13 +610,6 @@ dialog::backdrop {
   aspect-ratio: 1.175;
   background: #eee;
 }
-.playing {
-  display: grid;
-  grid-template-columns: minmax(0, 1.5fr) minmax(260px, 1fr);
-  align-items: center;
-  gap: 2vh 3vw;
-  width: min(100%, 118vh);
-}
 .arena {
   min-width: 0;
 }
@@ -715,32 +708,6 @@ dialog::backdrop {
   margin: 0 auto;
   font-size: 16px;
 }
-@media (orientation: landscape) and (min-width: 741px) {
-  #back + section.playing {
-    padding: 0;
-  }
-  .playing {
-    width: min(100%, 112vh);
-  }
-  .playing:has(.sim) {
-    width: min(100%, 108vh);
-  }
-  .playing:has(.sim) .event-game-canvas-wrap {
-    width: min(100%, 70vh);
-  }
-  .playing .event-game-canvas-wrap {
-    width: min(100%, 82vh);
-  }
-  main:has(.playing) {
-    padding-block: 0 2vh;
-  }
-  .playing .sim input {
-    height: 38px;
-  }
-  #back {
-    z-index: 1;
-  }
-}
 @media (orientation: portrait), (max-width: 740px) {
   .game-list {
     grid-template-columns: 1fr;
@@ -761,22 +728,6 @@ dialog::backdrop {
   }
   .lesson .grip {
     max-height: 30vh;
-  }
-  .playing {
-    grid-template-columns: 1fr;
-    width: min(100%, 55vh);
-  }
-  .controls {
-    gap: 0.6em;
-  }
-  .controls h2 {
-    font-size: 22px;
-  }
-  .controls p {
-    font-size: 14px;
-  }
-  .playing .sim {
-    font-size: 14px;
   }
 }
 @media (orientation: landscape) and (max-height: 660px) {
@@ -800,5 +751,157 @@ dialog::backdrop {
   .force-arrow,
   .hand {
     animation: none;
+  }
+}
+body:has(.playing) header {
+  display: none;
+}
+main:has(.playing) {
+  padding: 0;
+  display: block;
+  min-height: 100dvh;
+}
+.playing {
+  display: grid;
+  grid-template-columns: min(calc(100% - 242px), 117.5dvh) minmax(0, 1fr);
+  width: 100%;
+  min-height: 100dvh;
+  align-items: center;
+}
+.playing .event-game-canvas-wrap {
+  border-radius: 0;
+}
+.controls {
+  padding: clamp(10px, 1.6vw, 30px);
+  max-width: 540px;
+  margin: auto;
+  width: 100%;
+  gap: clamp(10px, 3dvh, 34px);
+}
+.game-nav {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.game-nav button,
+#cancel {
+  border: 1px solid #c9c9c5;
+  background: white;
+  border-radius: 99px;
+  padding: 0.5em 1em;
+}
+#expand {
+  width: 48px;
+  padding: 0;
+}
+#cancel {
+  margin: 1.25em auto 0;
+}
+#powerHelp svg {
+  width: 100%;
+  max-height: 19dvh;
+  display: block;
+  margin: auto;
+}
+dialog .actions {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+dialog .actions button {
+  font-size: clamp(14px, 1.45vw, 18px);
+  min-height: 48px;
+}
+dialog p {
+  font-size: clamp(15px, 1.55vw, 20px);
+}
+@media (orientation: landscape) and (max-height: 620px) {
+  .controls {
+    gap: 10px;
+    font-size: 14px;
+  }
+  .controls h2 {
+    font-size: 23px;
+  }
+  .playing .sim {
+    font-size: 14px;
+  }
+  .playing .sim input {
+    height: 34px;
+  }
+  .guide .copy {
+    gap: 0.45rem;
+  }
+  .guide .check {
+    min-height: 40px;
+  }
+}
+@media (orientation: portrait), (max-width: 740px) and (min-height: 580px) {
+  .playing {
+    grid-template-columns: 100%;
+    align-content: center;
+  }
+  .controls {
+    max-width: 100%;
+    gap: 0.65em;
+    padding: 12px 4vw;
+  }
+  .controls h2 {
+    font-size: 24px;
+  }
+  .controls p,
+  .playing .sim {
+    font-size: 14px;
+  }
+  .game-nav {
+    grid-row: 1;
+    grid-column: 1;
+  }
+  .controls h2 {
+    grid-row: 1;
+    grid-column: 1;
+    pointer-events: none;
+  }
+}
+@media (max-width: 540px) {
+  .controls h2 {
+    grid-row: auto;
+  }
+  #connect {
+    font-size: 11px;
+  }
+  .tools {
+    gap: 3px;
+  }
+}
+@media (orientation: landscape) and (max-width: 960px) {
+  .games h1,
+  .choose h1 {
+    font-size: 4vw;
+  }
+}
+@media (orientation: landscape) and (min-width: 741px) {
+  .games {
+    width: min(100%, 160dvh);
+  }
+  .game-list .card {
+    padding: 3% 3% 6%;
+    gap: 1em;
+  }
+  .game-list canvas {
+    max-height: 43dvh;
+    object-fit: contain;
+  }
+}
+@media (orientation: landscape) and (max-height: 690px) {
+  .live #cancel,
+  .live .sim {
+    margin-top: 0.5rem;
+  }
+  .live output {
+    font-size: 10dvh;
+  }
+  .live .board {
+    padding: 0.8rem;
   }
 }

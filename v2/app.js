@@ -43,6 +43,13 @@ function show(next, html, back) {
   main.innerHTML = `${back ? '<button id="back">' + arrow + "Zurück</button>" : ""}
     <section class="${next}">${html}</section>`;
   if (back) $("#back").onclick = back;
+  if (["count", "live", "pause"].includes(page)) {
+    const cancel = document.createElement("button");
+    cancel.id = "cancel";
+    cancel.textContent = "Messung abbrechen";
+    cancel.onclick = home;
+    main.querySelector("section").append(cancel);
+  }
   main.focus({ preventScroll: true });
   window.scrollTo(0, 0);
   activity();
@@ -119,7 +126,7 @@ function selectGame() {
   for (const id of Object.keys(games))
     $("#" + id).onclick = () => {
       game = id;
-      prepare();
+      choose();
     };
 }
 
@@ -131,7 +138,7 @@ function prepare() {
     <input id="name" placeholder="Name eingeben" maxlength="22" autocomplete="off" required>
     <label class="check"><input type="checkbox" required>Ich bin aufgewärmt.</label>
     ${button("next", "Weiter")}</form>`,
-    game ? selectGame : home,
+    home,
   );
   const input = $("#name"),
     check = $(".check input");
@@ -162,7 +169,7 @@ function choose() {
       ${out ? "Hände auseinander" : "Hände zusammen"}</button>`,
       )
       .join("")}</div>`,
-    prepare,
+    game ? selectGame : prepare,
   );
   $("#pull").onclick = () => {
     pull = true;
@@ -187,11 +194,23 @@ function guide() {
       <p>${pull ? "Hake die Finger beider Hände oben in die inneren Mulden." : "Lege die Handflächen aussen an die schrägen Seiten."}</p>
       <p><b>${action()}</b></p>
       <p>${game ? games[game][2] : "Du hast drei Versuche. Dein bester zählt."}</p>
-      ${button("start", disconnect ? (game ? "Spiel starten" : "Messung starten") : "Griff verbinden")}
+      ${game ? '<label class="check"><input type="checkbox" id="warm">Ich bin aufgewärmt.</label>' : ""}
+      ${button("start", disconnect ? (game ? "Spiel starten" : "Messung starten") : "Bluetooth verbinden")}
       ${disconnect ? "" : '<button id="demo">Ohne Griff ausprobieren</button>'}</div>
     </div>`,
     choose,
   );
+  if (game) {
+    const check = $("#warm");
+    check.checked = warm;
+    const update = () => {
+      warm = check.checked;
+      $("#start").disabled = !!disconnect && !warm;
+      if ($("#demo")) $("#demo").disabled = !warm;
+    };
+    check.onchange = update;
+    update();
+  }
   $("#start").onclick = () => (disconnect ? begin() : connection());
   if ($("#demo"))
     $("#demo").onclick = () => {
@@ -205,10 +224,12 @@ function begin() {
   if (game) {
     show(
       "playing",
-      `<div class="arena"></div><div class="controls"><h2>${games[game][0]}</h2><p class="gameHint"></p></div>
+      `<div class="arena"></div><div class="controls"><div class="game-nav"><button id="leave">Spiel beenden</button><button id="expand" aria-label="Vollbild umschalten">${$("#full").innerHTML}</button></div><h2>${games[game][0]}</h2><p class="gameHint"></p></div>
     ${demo ? '<label class="sim">Demo · Kraft mit dem Regler steuern<input type="range" min="0" step=".1" value="0"></label>' : ""}`,
-      guide,
     );
+    $("#leave").onclick = home;
+    $("#expand").hidden = !document.fullscreenEnabled;
+    $("#expand").onclick = $("#full").onclick;
     engine = playGame($(".playing"), game, demo, pull);
     sample = engine.update;
     sample(force * (pull ? 1 : -1));
@@ -219,7 +240,6 @@ function begin() {
     "count",
     `<h2>Versuch ${attempts.length + 1} von 3</h2>
     <strong id="number">3</strong><p>Halte den Griff noch locker.</p>`,
-    guide,
   );
   function tick() {
     if (Math.abs(force) >= 2) {
@@ -244,7 +264,6 @@ function live() {
       <p id="tip">${action()}</p>
     </div>
     ${demo ? '<label class="sim">Demo · Kraft mit dem Regler simulieren<input type="range" min="0" max="60" step=".1" value="0"></label>' : ""}`,
-    guide,
   );
   let peak = 0,
     released;
@@ -296,7 +315,6 @@ function pause() {
     "pause",
     `<h2>Versuch ${attempts.length} von 3</h2><strong class="score">${kg(attempts.at(-1))}</strong>
     <p>Mach eine kurze Pause.</p>${button("again", "Nächster Versuch")}`,
-    guide,
   );
   $("#again").onclick = begin;
 }
@@ -320,22 +338,23 @@ function result() {
 
 function connection(message) {
   const supported = !!navigator.bluetooth;
+  $("#powerHelp").hidden = !!disconnect || !supported;
   $("#message").textContent =
     message ||
     (disconnect
       ? "Der Griff ist verbunden."
       : supported
-        ? "Schalte den Griff ein. Tippe auf „Verbinden“ und wähle deinen DynoGrip aus."
+        ? "Tippe auf „Bluetooth verbinden“ und wähle „DynoGrip“ aus der Liste."
         : "Öffne die Seite in Chrome auf dem Android-Tablet, um den Griff zu verbinden. Ohne Griff kannst du die Demo nutzen.");
   $("#pair").hidden = !supported;
-  $("#pair").textContent = disconnect ? "Trennen" : "Verbinden";
+  $("#pair").textContent = disconnect ? "Trennen" : "Bluetooth verbinden";
   dialog.showModal();
   activity();
 }
 function setConnected(stop) {
   disconnect = stop;
   force = 0;
-  $("#connect span").textContent = stop ? "Verbunden" : "Griff verbinden";
+  $("#connect span").textContent = stop ? "Verbunden" : "Bluetooth verbinden";
   $("#connect").classList.toggle("connected", !!stop);
   if (
     page === "guide" ||
@@ -387,7 +406,11 @@ $("#pair").onclick = async () => {
     setConnected(stop);
   } catch (error) {
     dialog.close();
-    if (error.name !== "NotFoundError")
+    if (error.name === "NotFoundError")
+      connection(
+        "Kein Griff ausgewählt. Tippe auf „Bluetooth verbinden“, um erneut zu suchen.",
+      );
+    else
       connection(
         "Verbindung fehlgeschlagen. Ist der Griff eingeschaltet und von anderen Geräten getrennt?",
       );
