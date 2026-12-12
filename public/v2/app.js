@@ -1,0 +1,372 @@
+import { arrow, artwork, tap } from "./art.js";
+import { connect } from "./grip.js";
+
+const $ = (selector) => document.querySelector(selector);
+const main = $("main");
+const dialog = $("dialog");
+let page, game, pull, name, warm, attempts, demo, disconnect;
+let force = 0,
+  idle,
+  frame,
+  countdown,
+  sample;
+const direction = () => (pull ? "Ziehen" : "Drücken");
+const action = () =>
+  pull ? "Zieh die Hände auseinander." : "Drück die Hände zusammen.";
+const kg = (value) => value.toFixed(1).replace(".", ",") + " kg";
+const arrows = (outward) =>
+  `<span class="arrows ${outward ? "out" : "in"}">${arrow}${arrow}</span>`;
+const button = (id, label) =>
+  `<button class="primary" id="${id}">${label} ${arrow}</button>`;
+
+function activity() {
+  clearTimeout(idle);
+  if (page !== "home" || dialog.open)
+    idle = setTimeout(home, page === "result" ? 30000 : 90000);
+}
+for (const event of ["pointerdown", "input", "keydown"])
+  document.addEventListener(event, activity);
+
+function show(next, html, back) {
+  clearTimeout(countdown);
+  cancelAnimationFrame(frame);
+  sample = null;
+  page = next;
+  $("#connect").disabled = ["count", "live"].includes(page);
+  main.innerHTML = `${back ? '<button id="back">' + arrow + "Zurück</button>" : ""}
+    <section class="${next}">${html}</section>`;
+  if (back) $("#back").onclick = back;
+  main.focus({ preventScroll: true });
+  window.scrollTo(0, 0);
+  activity();
+}
+
+function home() {
+  dialog.close();
+  name = "";
+  if (demo) force = 0;
+  warm = demo = false;
+  attempts = [];
+  show(
+    "home",
+    `<h1>Was möchtest du tun?</h1>
+    <div class="choices">
+      <button id="play" class="card yellow">${artwork(true)}
+        <span class="caption"><span><strong>Spielen</strong>Triff mit deiner Kraft das Ziel.</span><i>${arrow}</i></span>
+      </button>
+      <button id="measure" class="card purple">${artwork(false)}
+        <span class="caption"><span><strong>Kraft messen</strong>Finde heraus, wie stark du bist.</span><i>${arrow}</i></span>
+      </button>
+    </div><p class="hint">${tap} Tippe auf eine Karte, um zu starten.</p>`,
+  );
+  $("#play").onclick = () => {
+    game = true;
+    prepare();
+  };
+  $("#measure").onclick = () => {
+    game = false;
+    prepare();
+  };
+}
+
+function prepare() {
+  show(
+    "prepare",
+    `<h1>Wer ist dran?</h1>
+    <form><label for="name">Dein Vorname oder Spitzname</label>
+    <input id="name" placeholder="Name eingeben" maxlength="22" autocomplete="off" required>
+    <label class="check"><input type="checkbox" required>Ich bin aufgewärmt.</label>
+    ${button("next", "Weiter")}</form>`,
+    home,
+  );
+  const input = $("#name"),
+    check = $(".check input");
+  function validate() {
+    name = input.value;
+    warm = check.checked;
+    $("#next").disabled = !name.trim() || !warm;
+  }
+  input.value = name;
+  check.checked = warm;
+  $("form").oninput = validate;
+  validate();
+  $("form").onsubmit = (e) => {
+    e.preventDefault();
+    choose();
+  };
+}
+
+function choose() {
+  show(
+    "choose",
+    `<h1>Wie möchtest du ${game ? "spielen" : "messen"}?</h1>
+    <div class="choices">
+    ${[true, false]
+      .map(
+        (
+          out,
+        ) => `<button class="card ${out ? "yellow" : "purple"}" id="${out ? "pull" : "push"}">
+      ${arrows(out)}<strong>${out ? "Ziehen" : "Drücken"}</strong>
+      ${out ? "Hände auseinander" : "Hände zusammen"}</button>`,
+      )
+      .join("")}</div>`,
+    prepare,
+  );
+  $("#pull").onclick = () => {
+    pull = true;
+    guide();
+  };
+  $("#push").onclick = () => {
+    pull = false;
+    guide();
+  };
+}
+
+function guide() {
+  attempts = [];
+  if (demo) force = 0;
+  demo = false;
+  show(
+    "guide",
+    `<h1>So geht’s</h1>
+    <div class="lesson">
+      <div class="movie"><video muted autoplay playsinline loop src="./${pull ? "pull" : "push"}.mp4"></video>${arrows(pull)}</div>
+      <div class="copy"><h2>${direction()}</h2>
+      <p>${pull ? "Hake die Finger beider Hände oben in die inneren Mulden." : "Lege die Handflächen aussen an die schrägen Seiten."}</p>
+      <p><b>${action()}</b></p>
+      <p>${game ? "Halte den Zeiger im grünen Feld. Du hast 20 Sekunden." : "Du hast drei Versuche. Dein bester zählt."}</p>
+      ${button("start", disconnect ? (game ? "Spiel starten" : "Messung starten") : "Griff verbinden")}
+      ${disconnect ? "" : '<button id="demo">Ohne Griff ausprobieren</button>'}</div>
+    </div>`,
+    choose,
+  );
+  const video = $("video");
+  video.onplaying = () => {
+    $(".movie")?.classList.add("running");
+  };
+  video.onpause = () => {
+    if (video.isConnected) video.controls = true;
+  };
+  video.play().catch(() => (video.controls = true));
+  $("#start").onclick = () => (disconnect ? begin() : connection());
+  if ($("#demo"))
+    $("#demo").onclick = () => {
+      demo = true;
+      begin();
+    };
+}
+
+function begin() {
+  if (demo) force = 0;
+  let n = 3;
+  show(
+    "count",
+    `<h2>${game ? "Zielspiel" : "Versuch " + (attempts.length + 1) + " von 3"}</h2>
+    <strong id="number">3</strong><p>Halte den Griff noch locker.</p>`,
+    guide,
+  );
+  function tick() {
+    if (Math.abs(force) >= 2) {
+      $("#number").textContent = "Locker lassen";
+      n = 4;
+    } else if (--n === 0) {
+      live();
+      return;
+    } else $("#number").textContent = n;
+    countdown = setTimeout(tick, 1000);
+  }
+  countdown = setTimeout(tick, 1000);
+}
+
+function live() {
+  show(
+    "live",
+    `<h1>${game ? "Triff das grüne Feld" : "Jetzt " + direction().toLowerCase() + "!"}</h1>
+    <div class="board"><b id="status"></b>
+      <output>0,0 kg</output>
+      <div class="track"><div id="zone"></div><div id="bar"></div><div id="marker"></div></div>
+      <p id="tip">${action()}</p>
+    </div>
+    ${demo ? '<label class="sim">Demo · Kraft mit dem Regler simulieren<input type="range" min="0" max="' + (game ? 10 : 60) + '" step=".1" value="0"></label>' : ""}`,
+    guide,
+  );
+  let peak = 0,
+    released,
+    points = 0,
+    held = 0;
+  const targets = [35, 65, 25, 75, 45];
+  const start = performance.now();
+  let last = start;
+  const status = $("#status"),
+    zone = $("#zone"),
+    tip = $("#tip");
+  zone.hidden = !game;
+  $("#bar").hidden = game;
+  sample = (value) => {
+    if (!game && value >= 2) {
+      peak = Math.max(value, peak);
+      released = null;
+    }
+  };
+  if (demo) {
+    const slider = $("input");
+    slider.oninput = () => {
+      force = Number(slider.value) * (pull ? 1 : -1);
+      sample(Math.abs(force));
+    };
+    if (!game)
+      slider.onchange = () => {
+        force = 0;
+        slider.value = 0;
+      };
+  }
+  function update(now) {
+    const value = force * (pull ? 1 : -1);
+    const percent = Math.max(0, Math.min(100, value * (game ? 10 : 100 / 60)));
+    $("output").textContent = kg(Math.max(0, value));
+    $("#marker").style.left = $("#bar").style.width = percent + "%";
+    let hint = action();
+    if (game) {
+      const seconds = Math.ceil(20 - (now - start) / 1000);
+      if (seconds <= 0) return result(points);
+      const target = targets[points % targets.length];
+      zone.style.left = target - 10 + "%";
+      if (Math.abs(percent - target) <= 10) {
+        held += Math.min(100, now - last);
+        hint = "So halten!";
+        if (held >= 750) {
+          points++;
+          held = 0;
+        }
+      } else {
+        held = 0;
+        hint = percent < target ? "Etwas mehr Kraft" : "Etwas weniger Kraft";
+      }
+      zone.style.setProperty("--held", (held / 750) * 100 + "%");
+      status.textContent = seconds + " s · " + points + " Treffer";
+    } else {
+      status.textContent =
+        "Versuch " + (attempts.length + 1) + " von 3 · Bestwert " + kg(peak);
+      if (peak) {
+        hint = "Zum Beenden locker lassen.";
+        if (Math.abs(value) < 2) {
+          released ??= now;
+          if (now - released >= 600) {
+            attempts.push(peak);
+            return attempts.length === 3 ? result() : pause();
+          }
+        } else released = null;
+      } else if (demo) hint = "Schiebe den Regler und lass ihn los.";
+    }
+    tip.textContent = value <= -2 ? "Andere Richtung! " + action() : hint;
+    last = now;
+    frame = requestAnimationFrame(update);
+  }
+  frame = requestAnimationFrame(update);
+}
+
+function pause() {
+  show(
+    "pause",
+    `<h2>Versuch ${attempts.length} von 3</h2><strong class="score">${kg(attempts.at(-1))}</strong>
+    <p>Mach eine kurze Pause.</p>${button("again", "Nächster Versuch")}`,
+    guide,
+  );
+  $("#again").onclick = begin;
+}
+
+function result(points) {
+  show(
+    "result",
+    `<h1>Geschafft, <span id="who"></span>!</h1>
+    <p>${demo ? "Demo · " : ""}${game ? "Zielspiel" : "Dein bester Versuch"} · ${direction()}</p>
+    <strong class="score">${game ? points + " Treffer" : kg(Math.max(...attempts))}</strong>
+    ${game ? "" : "<p>" + attempts.map(kg).join(" · ") + "</p>"}
+    <div class="actions"><button id="again">Noch einmal</button>${button("done", "Fertig")}</div>`,
+  );
+  $("#who").textContent = name.trim();
+  $("#done").onclick = home;
+  $("#again").onclick = () => {
+    attempts = [];
+    begin();
+  };
+}
+
+function connection(message) {
+  const supported = !!navigator.bluetooth;
+  $("#message").textContent =
+    message ||
+    (disconnect
+      ? "Der Griff ist verbunden."
+      : supported
+        ? "Schalte den Griff ein. Tippe auf „Verbinden“ und wähle deinen DynoGrip aus."
+        : "Öffne die Seite in Chrome auf dem Android-Tablet, um den Griff zu verbinden. Ohne Griff kannst du die Demo nutzen.");
+  $("#pair").hidden = !supported;
+  $("#pair").textContent = disconnect ? "Trennen" : "Verbinden";
+  dialog.showModal();
+  activity();
+}
+function setConnected(stop) {
+  disconnect = stop;
+  force = 0;
+  $("#connect span").textContent = stop ? "Verbunden" : "Griff verbinden";
+  $("#connect").classList.toggle("connected", !!stop);
+  if (
+    page === "guide" ||
+    page === "count" ||
+    page === "live" ||
+    page === "pause" ||
+    page === "result"
+  )
+    guide();
+}
+$("#pair").onclick = async () => {
+  if (disconnect) {
+    dialog.close();
+    const stop = disconnect;
+    disconnect = null;
+    stop();
+    return;
+  }
+  $("#pair").disabled = true;
+  $("#message").textContent =
+    "Wähle deinen Griff aus und warte auf die Verbindung.";
+  try {
+    const stop = await connect(
+      (value) => {
+        if (!demo) {
+          force = value;
+          sample?.(value * (pull ? 1 : -1));
+          if (Math.abs(value) >= 2 && page === "live") activity();
+        }
+      },
+      () => {
+        const lost = !!disconnect;
+        setConnected(null);
+        if (lost)
+          connection(
+            "Die Verbindung wurde getrennt. Verbinde den Griff erneut.",
+          );
+      },
+    );
+    dialog.close();
+    setConnected(stop);
+  } catch (error) {
+    dialog.close();
+    if (error.name !== "NotFoundError")
+      connection(
+        "Verbindung fehlgeschlagen. Ist der Griff eingeschaltet und von anderen Geräten getrennt?",
+      );
+  } finally {
+    $("#pair").disabled = false;
+  }
+};
+$("#connect").onclick = () => connection();
+$("#close").onclick = () => dialog.close();
+$("#home").onclick = home;
+$("#full").hidden = !document.fullscreenEnabled;
+$("#full").onclick = () =>
+  document.fullscreenElement
+    ? document.exitFullscreen()
+    : document.documentElement.requestFullscreen();
+home();

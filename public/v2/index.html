@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="de-CH">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>DynoForce · Event V2</title>
+    <link rel="icon" href="../dynoforce-icon.png" />
+    <link rel="stylesheet" href="style.css" />
+    <script type="module" src="app.js"></script>
+  </head>
+  <body>
+    <header>
+      <button id="home" aria-label="Zur Startseite">
+        <img src="../dynoforce-icon.png" alt="" />DynoForce
+      </button>
+      <div class="tools">
+        <button id="connect">
+          <svg viewBox="0 0 24 24"><path d="M5 6l14 12-7 5V1l7 5L5 18" /></svg
+          ><span>Griff verbinden</span>
+        </button>
+        <button id="full" aria-label="Vollbild umschalten">
+          <svg viewBox="0 0 24 24">
+            <path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6" />
+          </svg>
+        </button>
+      </div>
+    </header>
+    <main tabindex="-1"></main>
+    <dialog>
+      <h2>DynoGrip</h2>
+      <p id="message"></p>
+      <div class="actions">
+        <button id="close">Schliessen</button
+        ><button class="primary" id="pair">Verbinden</button>
+      </div>
+    </dialog>
+  </body>
+</html>
