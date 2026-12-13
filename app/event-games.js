@@ -29,7 +29,7 @@ const READY_MIN = 0.42;
 const READY_MAX = 0.58;
 const READY_HOLD_MS = 180;
 const APP_PROMO_URL = "https://dynoforce.ch/app.html";
-const ASSET_ROOT = "https://dynoforce.web.app/1v1-assets/";
+const ASSET_ROOT = window.DynoAndroid?.assetRoot || "https://dynoforce.web.app/1v1-assets/";
 const SOUND_ROOT = `${ASSET_ROOT}sounds/`;
 const BATTLE_SOUNDS = {
   start: ["shared_game_start_01.wav", "shared_game_start_02.wav"],
