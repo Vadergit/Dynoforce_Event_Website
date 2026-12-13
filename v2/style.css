@@ -1220,7 +1220,7 @@ main:has(.prepare) {
   box-shadow: 0 5px 14px #25252306;
 }
 #ranking.ranking-card canvas {
-  width: clamp(74px, 11dvh, 114px) !important;
+  width: clamp(88px, 13dvh, 132px) !important;
 }
 .ranking-copy {
   display: grid;
@@ -1279,6 +1279,11 @@ main:has(.prepare) {
 .record-entry input {
   width: 100%;
   min-width: 0;
+  border-radius: 15px;
+  padding: 0.65em 0.8em;
+  border: 2px solid #d6d6d2;
+  font-size: 1.1rem;
+  background: #fff;
 }
 .record-entry small {
   color: var(--muted);
