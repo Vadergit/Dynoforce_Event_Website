@@ -292,7 +292,7 @@ function setResults(results, { loaded = true, eventId = state.event.id, cache = 
 
 function hydrateResultsFromCache(eventId = state.event.id) {
   const cachedResults = eventId ? state.resultCache[eventId] : null;
-  if (!state.results.length && cachedResults?.length) {
+  if (!state.resultsLoaded && Array.isArray(cachedResults)) {
     state.results = [...cachedResults];
     state.resultsLoaded = true;
     return true;
@@ -2307,7 +2307,79 @@ function eventDocToState(id, data) {
   };
 }
 
+// Public ranking views only need the cache-first Firestore listeners.
+// Do not issue a second full query or block on branding images.
+let publicRankingSubscription = null;
+function subscribeToPublicRanking(eventId) {
+  if (publicRankingSubscription?.id === eventId &&
+      state.unsubscribers.event && state.unsubscribers.results &&
+      state.loadingEventId === eventId) return;
+  safeUnsub("event");
+  safeUnsub("results");
+  const token = {id:eventId};
+  publicRankingSubscription = token;
+  const current = () => publicRankingSubscription === token &&
+    state.loadingEventId === eventId && ["public","display"].includes(state.currentPage);
+  state.loadingEventId = eventId;
+  state.eventLoaded = false;
+  state.eventBrandingReady = true;
+  state.eventBrandingAssetKey = "";
+  state.event = {...state.event,id:eventId,participantCount:0,gameRankingsV2:{}};
+  setResults([], {loaded:false,eventId,cache:false});
+  hydrateResultsFromCache(eventId);
+  let eventFingerprint = null;
+  let resultFingerprint = state.resultsLoaded ? JSON.stringify(state.results) : null;
+  let eventReady = false;
+  let resultsReady = state.resultsLoaded;
+  function paint() {
+    if (!current()) return;
+    state.eventLoaded = eventReady && resultsReady;
+    render();
+  }
+  rememberActiveEventId(eventId);
+  paint();
+  state.unsubscribers.event = onSnapshot(doc(db,"events",eventId), {includeMetadataChanges:true}, snapshot => {
+    if (!current()) return;
+    if (!snapshot.exists()) {
+      if (snapshot.metadata.fromCache) return;
+      setError(`Event ${eventId} wurde nicht gefunden.`);
+      eventReady = resultsReady = true;
+      paint();
+      return;
+    }
+    const next = eventDocToState(snapshot.id,snapshot.data());
+    const fingerprint = JSON.stringify(next);
+    if (eventReady && fingerprint === eventFingerprint) return;
+    state.event = next;
+    eventFingerprint = fingerprint;
+    eventReady = true;
+    state.eventBrandingReady = true;
+    state.eventBrandingAssetKey = getEventBrandingAssetKey(next);
+    paint();
+  }, error => {
+    if (!current()) return;
+    if (!eventReady) { setError(`Event konnte nicht geladen werden: ${error.message}`); eventReady = resultsReady = true; paint(); }
+  });
+  state.unsubscribers.results = onSnapshot(query(collection(db,"results"),where("eventId","==",eventId)), {includeMetadataChanges:true}, snapshot => {
+    if (!current()) return;
+    // A cache miss must not erase previously known results. A server-confirmed empty query must.
+    if (snapshot.metadata.fromCache && snapshot.empty && state.results.length) return;
+    if (snapshot.metadata.fromCache && snapshot.empty && !resultsReady && Number(state.event.participantCount||0)>0) return;
+    const rows = sortResults(snapshot.docs.map(d=>({id:d.id,...d.data()})));
+    const fingerprint = JSON.stringify(rows);
+    if (resultsReady && fingerprint === resultFingerprint) return;
+    resultFingerprint = fingerprint;
+    resultsReady = true;
+    setResults(rows,{eventId});
+    paint();
+  }, error => {
+    if (!current()) return;
+    if (!resultsReady) { setError(`Resultate konnten nicht geladen werden: ${error.message}`); resultsReady = true; paint(); }
+  });
+}
+
 async function subscribeToEvent(eventId) {
+  publicRankingSubscription = null;
   const eventChanged = Boolean(state.event.id && state.event.id !== eventId);
   safeUnsub("event");
   safeUnsub("results");
@@ -2323,9 +2395,8 @@ async function subscribeToEvent(eventId) {
     state.guidedLiveStep = "start";
     state.guidedResultExpiresAt = 0;
   }
-  if (!hydrateResultsFromCache(eventId)) {
-    setResults([], { loaded: false, eventId, cache: false });
-  }
+  setResults([], { loaded: false, eventId, cache: false });
+  hydrateResultsFromCache(eventId);
   rememberActiveEventId(eventId);
   state.event = {
     ...state.event,
@@ -4657,8 +4728,12 @@ async function routeAndLoad() {
 
   if (["public", "display", "privacy"].includes(route.page)) {
     safeUnsub("publicEvents");
-    await subscribeToEvent(route.eventId);
-    render();
+    if (route.page === "privacy") {
+      await subscribeToEvent(route.eventId);
+      render();
+    } else {
+      subscribeToPublicRanking(route.eventId);
+    }
     return;
   }
 
