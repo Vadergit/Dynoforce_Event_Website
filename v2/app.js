@@ -30,6 +30,7 @@ const leaderboard = new URL("../#/e/" + eventId, location.href).href;
 const timeouts = { live: 30000, playing: 30000 };
 let lastForce = 0;
 let freeBest = 0;
+let releasePageListeners;
 const button = (id, label) =>
   `<button class="primary" id="${id}">${label} ${arrow}</button>`;
 
@@ -43,6 +44,8 @@ for (const event of ["pointerdown", "input", "keydown"])
   document.addEventListener(event, activity);
 
 function show(next, html, back) {
+  releasePageListeners?.();
+  releasePageListeners = null;
   clearInterval(resultClock);
   pending = false;
   engine?.stop();
@@ -277,7 +280,7 @@ function begin() {
   if (game) {
     show(
       "playing",
-      `<div class="arena"></div><div class="controls"><div class="game-nav"><button id="leave">Spiel beenden</button><button id="expand" aria-label="Vollbild umschalten">${$("#full").innerHTML}</button></div><div class="game-title"><small>${ranked ? "Ranglistenspiel" : "Freies Spiel"} · ${direction()}</small><h2>${games[game][0]}</h2><p class="gameHint"></p></div></div>
+      `<div class="game-nav"><button id="leave"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>Spiel beenden</button><button id="expand" aria-label="Vollbild umschalten">${$("#full").innerHTML}</button></div><div class="arena"></div><div class="controls"><div class="game-title"><small>${ranked ? "Ranglistenspiel" : "Freies Spiel"} · ${direction()}</small><h2>${games[game][0]}</h2><p class="gameHint"></p></div></div>
     ${demo ? '<label class="sim">Demo · Kraftregler<input type="range" min="0" step=".1" value="0"></label>' : ""}`,
     );
     $("#leave").onclick = selectGame;
@@ -378,11 +381,9 @@ function freeRecord(value) {
   show(
     "record-entry",
     `<div class="record-entry-card">
-      <span class="record-emblem" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 3h8v6a4 4 0 0 1-8 0V3ZM8 5H4v2a4 4 0 0 0 4 4m8-6h4v2a4 4 0 0 1-4 4m-4 2v5m-5 3h10m-8-3h6v3"/></svg></span>
-      <h1>Neuer Tagesrekord!</h1>
-      <p>${games[game][0]} · Neuer Bestwert</p>
-      <strong class="score">${value} ${value === 1 ? "Punkt" : "Punkte"}</strong>
-      <p>Möchtest du deinen Rekord doch in die Tagesrangliste eintragen?</p>
+      <div class="record-heading"><span class="record-emblem" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 3h8v6a4 4 0 0 1-8 0V3ZM8 5H4v2a4 4 0 0 0 4 4m8-6h4v2a4 4 0 0 1-4 4m-4 2v5m-5 3h10m-8-3h6v3"/></svg></span>
+      <div><h1>Neuer Rekord!</h1><p>${games[game][0]} · ${value} ${value === 1 ? "Punkt" : "Punkte"}</p></div></div>
+      <p>Möchtest du deinen Rekord doch in die Rangliste eintragen?</p>
       <form>
         <label for="record-name">Dein Vorname oder Spitzname</label>
         <input id="record-name" placeholder="Name eingeben" maxlength="22" autocomplete="off" enterkeyhint="done" required>
@@ -396,6 +397,51 @@ function freeRecord(value) {
   const input = $("#record-name");
   const save = $("#save-record");
   save.disabled = true;
+  const viewport = window.visualViewport;
+  const card = $(".record-entry-card");
+  let revealFrame;
+  function reveal() {
+    cancelAnimationFrame(revealFrame);
+    if (document.activeElement !== input || !input.isConnected) return;
+    revealFrame = requestAnimationFrame(() => {
+      const top = viewport?.offsetTop || 0;
+      const height = viewport?.height || innerHeight;
+      const bottom = top + height;
+      const inset = Math.max(0, document.documentElement.clientHeight - bottom);
+      main.style.setProperty("--keyboard-inset", inset + "px");
+      const field = input.getBoundingClientRect();
+      const button = save.getBoundingClientRect();
+      if (field.top < top + 12 || button.bottom > bottom - 12) {
+        const targetBottom = button.bottom - bottom + 12;
+        const targetTop = field.top - top - 12;
+        window.scrollBy(0, button.bottom - field.top + 24 <= height
+          ? Math.min(targetBottom, targetTop)
+          : targetTop);
+      }
+    });
+  }
+  function clearKeyboard() {
+    cancelAnimationFrame(revealFrame);
+    main.style.removeProperty("--keyboard-inset");
+    card.classList.remove("keyboard-open");
+  }
+  function focusRecord() {
+    card.classList.add("keyboard-open");
+    reveal();
+  }
+  input.addEventListener("focus", focusRecord);
+  input.addEventListener("blur", clearKeyboard);
+  viewport?.addEventListener("resize", reveal);
+  viewport?.addEventListener("scroll", reveal);
+  window.addEventListener("resize", reveal);
+  releasePageListeners = () => {
+    viewport?.removeEventListener("resize", reveal);
+    viewport?.removeEventListener("scroll", reveal);
+    window.removeEventListener("resize", reveal);
+    input.removeEventListener("focus", focusRecord);
+    input.removeEventListener("blur", clearKeyboard);
+    clearKeyboard();
+  };
   input.oninput = () => { save.disabled = !input.value.trim(); };
   form.onsubmit = (event) => {
     event.preventDefault();
@@ -416,7 +462,7 @@ function result(value, entryName = name) {
     <div class="summary">
       <div class="personal">
         <h2 id="who"></h2>
-        ${newRecord ? '<p class="new-record-label" role="status">Neuer Tagesrekord!</p>' : ""}
+        ${newRecord ? '<p class="new-record-label" role="status">Neuer Rekord!</p>' : ""}
         <p>${game ? games[game][0] + " · Punkte" : direction() + " · " + category}</p>
         <strong class="score">${format(value)}</strong>
         <b id="rank">Platzierung wird ermittelt …</b>
