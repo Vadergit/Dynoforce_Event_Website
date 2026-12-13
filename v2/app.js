@@ -399,7 +399,7 @@ function freeRecord(value) {
   save.disabled = true;
   const viewport = window.visualViewport;
   const card = $(".record-entry-card");
-  let revealFrame;
+  let revealFrame, blurTimer;
   function reveal() {
     cancelAnimationFrame(revealFrame);
     if (document.activeElement !== input || !input.isConnected) return;
@@ -415,22 +415,28 @@ function freeRecord(value) {
         const targetBottom = button.bottom - bottom + 12;
         const targetTop = field.top - top - 12;
         window.scrollBy(0, button.bottom - field.top + 24 <= height
-          ? Math.min(targetBottom, targetTop)
+          ? (field.top < top + 12 ? targetTop : targetBottom)
           : targetTop);
       }
     });
   }
   function clearKeyboard() {
+    clearTimeout(blurTimer);
     cancelAnimationFrame(revealFrame);
     main.style.removeProperty("--keyboard-inset");
     card.classList.remove("keyboard-open");
   }
   function focusRecord() {
+    clearTimeout(blurTimer);
     card.classList.add("keyboard-open");
     reveal();
   }
+  function blurRecord() {
+    // Let the tap on Save/Skip finish before moving the form.
+    blurTimer = setTimeout(clearKeyboard, 350);
+  }
   input.addEventListener("focus", focusRecord);
-  input.addEventListener("blur", clearKeyboard);
+  input.addEventListener("blur", blurRecord);
   viewport?.addEventListener("resize", reveal);
   viewport?.addEventListener("scroll", reveal);
   window.addEventListener("resize", reveal);
@@ -439,7 +445,7 @@ function freeRecord(value) {
     viewport?.removeEventListener("scroll", reveal);
     window.removeEventListener("resize", reveal);
     input.removeEventListener("focus", focusRecord);
-    input.removeEventListener("blur", clearKeyboard);
+    input.removeEventListener("blur", blurRecord);
     clearKeyboard();
   };
   input.oninput = () => { save.disabled = !input.value.trim(); };
