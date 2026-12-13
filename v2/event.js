@@ -5,6 +5,7 @@ import {
   where,
   query,
   onSnapshot,
+  getDocsFromServer,
   getDocFromServer,
   runTransaction,
   serverTimestamp,
@@ -19,6 +20,7 @@ const results = collection(db, "results");
 // One shared live subscription per tablet session; Firestore persists its cache in IndexedDB.
 let currentEvent, forceDocs;
 let stopEvent, stopForce;
+let forceServerConfirmed = false;
 const gameObservers = new Set();
 const forceWaiters = new Set();
 const eventWaiters = new Set();
@@ -60,10 +62,11 @@ function watchForce() {
   if(stopForce)return;
   stopForce=onSnapshot(query(results,where("eventId","==",eventId)),{includeMetadataChanges:true},snapshot=>{
     if(snapshot.metadata.fromCache&&snapshot.empty)return;
+    forceServerConfirmed=!snapshot.metadata.fromCache;
     forceDocs=snapshot.docs;
     notify(forceWaiters,forceDocs);
   },error=>{
-    stopForce=undefined;
+    stopForce=undefined;forceServerConfirmed=false;
     notify(forceWaiters,undefined,error);
   });
 }
@@ -99,9 +102,11 @@ function matches(row, mode, gender) {
     ).includes(category)
   );
 }
-async function readRows(mode, gender) {
+async function readRows(mode, gender, requireServer = false) {
   watchForce();
-  const docs=forceDocs??await waitFor(forceWaiters);
+  const docs=requireServer&&!forceServerConfirmed
+    ? (await getDocsFromServer(query(results,where("eventId","==",eventId)))).docs
+    : forceDocs??await waitFor(forceWaiters);
   return docs.flatMap((entry) => {
     const row = entry.data();
     if (!matches(row, mode, gender)) return [];
@@ -123,7 +128,7 @@ export async function measurement({
   publish,
   demo,
 }) {
-  const rows = await readRows(mode, gender);
+  const rows = await readRows(mode, gender, publish && !demo);
   const ranking = standings(rows, name, value);
   if (!publish || demo)
     return {
