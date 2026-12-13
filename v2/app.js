@@ -28,6 +28,7 @@ const action = () =>
 const kg = (value) => value.toFixed(1).replace(".", ",") + " kg";
 const leaderboard = new URL("../#/e/" + eventId, location.href).href;
 const timeouts = { live: 30000, playing: 30000 };
+const resultDuration = 20000;
 let lastForce = 0;
 let freeBest = 0;
 let releasePageListeners;
@@ -82,7 +83,7 @@ function home() {
   warm = demo = false;
   gender = "";
   ranked = publish = false;
-  localGames.clearExpired();
+  localGames.cleanupLegacy();
   show(
     "home",
     `<h1>Was möchtest du tun?</h1>
@@ -169,7 +170,7 @@ function prepare() {
     <label class="check"><input type="checkbox" required>Ich bin aufgewärmt.</label>`
     }
     ${button("next", "Weiter")}
-    <aside class="notice"><div><span id="notice">${game ? "Dein Name und dein bester Punktestand sind heute auf diesem Tablet sichtbar. Spiele werden nicht online veröffentlicht." : "Event-Anmeldung wird geprüft …"}</span>
+    <aside class="notice"><div><span id="notice">${game ? "Dein Name und dein bester Punktestand bleiben auf diesem Tablet gespeichert. Spiele werden nicht online veröffentlicht." : "Event-Anmeldung wird geprüft …"}</span>
     <a id="privacy" href="${privacyUrl}">Datenschutz beim Event</a></div><canvas aria-label="QR-Code zum Datenschutz"></canvas></aside>
   </form>`,
     game ? selectGame : home,
@@ -390,7 +391,7 @@ function freeRecord(value) {
         ${button("save-record", "In Rangliste eintragen")}
         <button type="button" id="skip-record">Ohne Eintrag weiterspielen</button>
       </form>
-      <small>Dein Name und dein Punktestand sind nur heute auf diesem Tablet sichtbar. Ohne Eintrag wird nichts gespeichert.</small>
+      <small>Dein Name und dein Punktestand bleiben auf diesem Tablet gespeichert. Ohne Eintrag wird nichts gespeichert.</small>
     </div>`,
   );
   const form = $(".record-entry form");
@@ -474,14 +475,14 @@ function result(value, entryName = name) {
         <b id="rank">Platzierung wird ermittelt …</b>
         <small id="saved">${demo ? "Demo · ohne Eintrag" : game ? "Auf diesem Tablet" : publish ? "Wird gespeichert …" : "Ohne öffentlichen Eintrag"}</small>
       </div>
-      <div class="board"><h2>${game ? "Tagesrangliste" : "Kraftreaktor Challenge"}</h2>
+      <div class="board"><h2>${game ? "Rangliste" : "Kraftreaktor Challenge"}</h2>
         <p>${game ? games[game][0] + " · Punkte" : direction() + " · " + category} · Bestwerte</p>
         <ol id="leaders"></ol>
       </div>
     </div>
     <div class="actions">${button("again", game ? "Noch mal spielen" : "Noch mal testen")}
       <button id="change">${pull ? "Zum Drücken" : "Zum Ziehen"}</button>
-      <button id="done">${game ? "Spielübersicht" : "Fertig"} (<span id="seconds">15</span>)</button>
+      <button id="done">${game ? "Spielübersicht" : "Fertig"} (<span id="seconds">${resultDuration / 1000}</span>)</button>
     </div>`,
   );
   const panel = $(".result");
@@ -489,7 +490,7 @@ function result(value, entryName = name) {
   $("#done").onclick = game ? selectGame : home;
   $("#again").onclick = () => start(pull);
   $("#change").onclick = () => start(!pull);
-  const expires = Date.now() + 15000;
+  const expires = Date.now() + resultDuration;
   resultClock = setInterval(() => {
     const seconds = Math.ceil((expires - Date.now()) / 1000);
     if (seconds <= 0) return game ? selectGame() : home();
