@@ -24,31 +24,48 @@ export function standings(entries, name, value) {
   return { rows, own };
 }
 
-const storageKey = "dynoforce.v2.gameScores";
-function today() {
-  const day = dayKey();
+// New entries are persistent; the previous daily opt-in remains day-limited.
+const storageKey = "dynoforce.v2.gameScores.allTime";
+const legacyKey = "dynoforce.v2.gameScores";
+function readBoards() {
   try {
     const saved = JSON.parse(localStorage.getItem(storageKey));
-    if (saved?.day === day) return saved;
-    localStorage.removeItem(storageKey);
+    if (saved?.boards && typeof saved.boards === "object") return saved;
   } catch {}
-  return { day, boards: {} };
+  return { boards: {} };
+}
+function legacyBoards() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(legacyKey));
+    if (saved?.day === dayKey() && saved.boards) return saved.boards;
+    if (saved) localStorage.removeItem(legacyKey);
+  } catch {}
+  return {};
+}
+function combinedEntries(data, game) {
+  const entries = new Map();
+  for (const row of [...(data.boards[game] || []), ...(legacyBoards()[game] || [])]) {
+    const key = keyOf(row.name);
+    const previous = entries.get(key);
+    if (!previous || row.value > previous.value) entries.set(key, row);
+  }
+  return [...entries.values()];
 }
 export const localGames = {
-  clearExpired: today,
+  cleanupLegacy: legacyBoards,
   isRecord(game, value) {
     if (!Number.isFinite(value) || value <= 0) return false;
-    const rows = today().boards[game] || [];
-    return rows.every((row) => value > row.value);
+    return combinedEntries(readBoards(), game).every((row) => value > row.value);
   },
   record({ game, name, value, demo }) {
-    const data = today();
-    const ranking = standings(data.boards[game] || [], name, value);
+    const data = readBoards();
+    const ranking = standings(combinedEntries(data, game), name, value);
     if (demo) return { ...ranking, status: "Demo · nicht gespeichert" };
-    data.boards[game] = ranking.rows;
+    // Save only explicitly submitted persistent entries, never legacy daily names.
+    data.boards[game] = standings(data.boards[game] || [], name, value).rows;
     try {
       localStorage.setItem(storageKey, JSON.stringify(data));
-      return { ...ranking, status: "Heute auf diesem Tablet" };
+      return { ...ranking, status: "Auf diesem Tablet gespeichert" };
     } catch {
       return {
         ...ranking,
