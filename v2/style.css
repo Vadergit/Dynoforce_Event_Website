@@ -1776,9 +1776,13 @@ main:has(.rankings-page) > #back {
   .rankings-page h1 {padding-inline:82px 4px; font-size:22px;}
 }
 
-#sync-status{padding:6px 12px;margin:0 1vw 6px;text-align:center;font-size:clamp(12px,1.15vw,16px);line-height:1.35;background:#eef3eb;color:#23583e;border:1px solid #c5d6c4;border-radius:10px}
-#sync-status.offline{background:#fff1ce;color:#684500;border-color:#e0c16d}
+/* Connectivity belongs to the rankings, not the global header. */
+#sync-status{font-size:clamp(12px,1.05vw,15px);line-height:1.35;color:#52664f;font-weight:600}
+#sync-status.offline{color:#80601e}
+#ranking #sync-status{display:block;margin-top:4px;text-align:left;font-size:clamp(11px,.95vw,14px);overflow-wrap:anywhere}
+#ranking #sync-status[hidden]{display:none!important}
+.rankings-page #sync-status{margin:4px 0 8px;text-align:center}
 #pending-results{margin:0 0 8px;padding:10px 14px;border:1px solid #e0c16d;border-radius:12px;background:#fff8e7;text-align:left}
 #pending-results h2{font-size:clamp(16px,1.6vw,22px);margin:0 0 4px}
 #pending-results p{font-size:.85em;margin:3px 0;overflow-wrap:anywhere}
-body:has(#sync-status:not([hidden])) .rankings-page iframe{height:max(340px,calc(100dvh - 235px))}
+
