@@ -1493,7 +1493,7 @@ body:has(.record-entry-card.keyboard-open) header {
   justify-items: center;
   align-items: start;
   text-align: center;
-  gap: clamp(8px, 1.4dvh, 20px);
+  gap: clamp(16px, 3dvh, 32px);
 }
 .choose .choice-copy {
   display: grid;
@@ -1598,5 +1598,5 @@ main:has(.choose) > #back {
   .choose .choice-heading h1 { font-size: clamp(26px, 6vw, 40px); }
   .choose .choice-heading { margin-bottom: 14px; }
   .choose .press-animations { width: min(100%, 360px); }
-  .choose .choice-card { padding: 12px 16px; gap: 8px; }
+  .choose .choice-card { padding: 12px 16px; gap: 16px; }
 }
