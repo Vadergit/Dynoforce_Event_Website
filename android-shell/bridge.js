@@ -50,6 +50,7 @@ if(Capacitor.isNativePlatform()) {
     setFullscreen:enabled=>Device.setFullscreen({enabled}),
     setKiosk:enabled=>Device.setKiosk({enabled}),
     openUpdates:()=>Device.openUpdates(),
+    printHtml:html=>Device.printHtml({html}),
     assetRoot:new URL("../1v1-assets/",location.href).href,
     async checkUpdate(){
       const response=await fetch("https://api.github.com/repos/Vadergit/Dynoforce_Event_Website/releases?per_page=100",{cache:"no-store"});
