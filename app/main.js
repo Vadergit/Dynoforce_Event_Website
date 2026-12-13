@@ -27,6 +27,7 @@ import QRCode from "qrcode";
 import { auth, db, storage } from "./firebase.js";
 import { bindEventGames, cleanupEventGames, eventGamesPageMarkup, resumeEventGames, updateEventGamesForce } from "./event-games.js";
 import "./event-games.css";
+import {gameRankingsMarkup} from "../v2/game-rankings.js";
 import {renderDynoTouch,cleanupDynoTouch} from './dynotouch/index.jsx';
 
 const BLE = {
@@ -2281,6 +2282,7 @@ function eventDocToState(id, data) {
     primaryColor: data.primaryColor || "#1f4f46",
     ownerUid: data.ownerUid || "",
     participantCount: Number(data.participantCount || 0),
+    gameRankingsV2: data.gameRankingsV2 || {},
     createdAt: data.createdAt || null,
     closedAt: data.closedAt || null,
     eventLogo: data.eventLogo || DEFAULT_DYNOFORCE_LOGO,
@@ -2343,6 +2345,7 @@ async function subscribeToEvent(eventId) {
     separateNameFields: true,
     status: "Inaktiv",
     participantCount: 0,
+    gameRankingsV2: {},
     createdAt: null,
     closedAt: null,
   };
@@ -3049,6 +3052,13 @@ async function downloadPdf() {
               font-weight: 700;
               cursor: pointer;
             }
+            .print-game-rankings { margin-top: 18px; break-inside: auto; page-break-inside: auto; }
+            .impulse-game { margin: 16px 0; break-inside: auto; }
+            .impulse-category { margin: 10px 0; break-inside: auto; }
+            .impulse-category h4 { margin: 0 0 6px; break-after: avoid; }
+            .impulse-category table { width: 100%; }
+            .impulse-category thead { display: table-header-group; }
+            .impulse-category tr { break-inside: avoid; }
             @media print {
               .actions { display: none; }
               .page {
@@ -3105,6 +3115,7 @@ async function downloadPdf() {
               ${isDailyChallengeType() ? `<div class="winner-grid">${printWinnerCards}</div>` : ""}
               ${printLeaderboardSections}
             </div>
+            ${state.event.id === "event-1793444727395" || Object.keys(state.event.gameRankingsV2||{}).length ? `<div class="card print-game-rankings"><h2>Spielranglisten</h2><p>Gesamtimpuls (kN·s), bei Gleichstand Punkte.</p>${gameRankingsMarkup(state.event.gameRankingsV2)}</div>` : ""}
 
             <div class="actions">
               <button class="print-button" onclick="window.print()">Als PDF sichern</button>
@@ -4096,6 +4107,7 @@ function template(page) {
             <div class="public-leaderboard-area" style="margin-top:18px;">
               <div class="card public-leaderboard-card"><div class="card-header"><div><h3>${normalizeForceMode(state.event.forceMode) === "Beide" ? "Komplette Ranglisten" : "Komplette Rangliste"}</h3><p>${normalizeForceMode(state.event.forceMode) === "Beide" ? "Ziehen und Drücken sind als Hauptkategorien gebündelt. Mann und Frau werden darin separat gewertet." : "Mann und Frau werden innerhalb der Disziplin separat gewertet."}</p></div></div>${groupedLeaderboardMarkup(state.results.length || 1, { surface: "public" })}</div>
             </div>
+            ${state.event.id === "event-1793444727395" || Object.keys(state.event.gameRankingsV2||{}).length ? `<div class="card public-game-rankings"><h2>Spielranglisten</h2><p>Gesamtimpuls (kN·s), bei Gleichstand Punkte · getrennt nach Ziehen/Drücken und Mann/Frau.</p>${gameRankingsMarkup(state.event.gameRankingsV2)}</div>` : ""}
             ${publicSponsorFooter()}
           ` : ""}
           ${page === "display" ? `
