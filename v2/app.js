@@ -48,6 +48,10 @@ function paintSyncStatus(status=syncStatus){
   if(status.pending)message+=" · "+status.pending+" lokal gespeicherte Resultate warten auf Synchronisierung";
   if(status.error)message+=" · Synchronisierung nicht möglich, Resultate bleiben lokal gespeichert";
   if(status.superseded)message+=" · "+status.superseded+" vorläufige Spielrekorde inzwischen übertroffen";
+  if(page==="home") {
+    message=offline?"Offline · Rangliste möglicherweise nicht aktuell":status.error?"Synchronisierung ausstehend":status.flushing?"Synchronisierung läuft …":status.pending?"Synchronisierung ausstehend":"Spielrekorde abgeglichen";
+    if(status.pending)message+=" · "+status.pending+" ausstehend";
+  }
   el.textContent=message;
   paintPendingResults();
 }
@@ -120,6 +124,7 @@ function show(next, html, back) {
     cancel.onclick = home;
     main.querySelector("section").append(cancel);
   }
+  paintSyncStatus();
   main.focus({ preventScroll: true });
   window.scrollTo(0, 0);
   activity();
@@ -147,7 +152,7 @@ function home() {
       </button>
     </div>
     <button id="ranking" class="card">
-      ${cup}<span class="rank-title"><strong>Ranglisten</strong>Kraftreaktor Challenge &amp; Spiele</span>
+      ${cup}<span class="rank-title"><strong>Ranglisten</strong>Kraftreaktor Challenge &amp; Spiele<span id="sync-status" role="status" aria-live="polite" hidden></span></span>
       <span class="scan">Kraft-Rangliste<br>scannen</span>
       <canvas aria-label="QR-Code zur Kraftreaktor Challenge"></canvas>
       <i>${arrow}</i>
@@ -167,7 +172,7 @@ function showRankings() {
     <div class="modes ranking-tabs" aria-label="Rangliste auswählen">
       <button id="view">Kraftreaktor Challenge</button>
       ${Object.entries(games).map(([id,[title]])=>`<button id="${id}">${title}</button>`).join("")}
-    </div><div id="pending-results" hidden></div><div id="list" aria-live="polite"></div>`,home);
+    </div><p id="sync-status" role="status" aria-live="polite" hidden></p><div id="pending-results" hidden></div><div id="list" aria-live="polite"></div>`,home);
   paintPendingResults();
   const tabs=$(".ranking-tabs"),list=$("#list");
   let selected="view";
