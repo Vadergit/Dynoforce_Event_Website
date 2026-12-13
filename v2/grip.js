@@ -1,3 +1,4 @@
+import { parseGripForce } from "./grip-packet.js";
 // Same state packets and sign convention as app/main.js.
 const service = "6e400001-b5a3-f393-e0a9-e50e24dcca9e";
 const state = "6e400003-b5a3-f393-e0a9-e50e24dcca9e";
@@ -10,9 +11,8 @@ export async function connect(onSample, onLoss, options) {
   let stream, watchdog;
   function receive({ target }) {
     const data = target.value;
-    if (data.byteLength < 20) return;
-    const kg = -data.getFloat32(4, true);
-    if (!Number.isFinite(kg) || Math.abs(kg) > 1000) return;
+    const kg = parseGripForce(data);
+    if (kg === null) return;
     clearTimeout(watchdog);
     watchdog = setTimeout(disconnect, 3500);
     onSample(kg);
