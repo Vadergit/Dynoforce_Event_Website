@@ -1,0 +1,50 @@
+name: Android Event APK
+on:
+  push:
+    branches: [main]
+    tags: ['android-v*']
+    paths: ['v2/**','app/**','public/**','android-shell/**','package*.json','.github/workflows/android-event.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Install web dependencies
+        run: npm ci
+      - name: Test ranking logic
+        run: node --test tests/v2-game-rankings.test.mjs tests/v2-outbox.test.mjs
+      - name: Version
+        shell: bash
+        run: |
+          code="${GITHUB_RUN_NUMBER}"
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then code="${GITHUB_REF_NAME#android-v}"; fi
+          [[ "$code" =~ ^[0-9]+$ ]]
+          echo "ANDROID_VERSION_CODE=$code" >> "$GITHUB_ENV"
+      - name: Prepare native shell and bundle assets
+        working-directory: android-shell
+        run: |
+          npm install --no-audit --no-fund
+          npm run bundle:web
+          npx cap add android
+          node configure-native.mjs
+          npx cap sync android
+      - name: Build APK
+        working-directory: android-shell/android
+        run: ./gradlew assembleDebug --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DynoForce-Event-Android-${{ env.ANDROID_VERSION_CODE }}
+          path: android-shell/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
