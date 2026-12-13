@@ -775,7 +775,7 @@ main:has(.playing) {
 }
 .playing .event-game-canvas-wrap {
   border-radius: clamp(12px, 1.9vw, 26px);
-  box-shadow: 0 0 0 var(--rim) #252629, 0 8px 24px #19191c25;
+  box-shadow: none;
   isolation: isolate;
 }
 .game-nav {
@@ -1328,8 +1328,7 @@ main:has(.prepare) {
 
 /* The exit shares the side panel instead of reserving a full-width row. */
 .playing {
-  --rim:clamp(4px,.75dvh,8px);
-  column-gap: var(--rim);
+  column-gap: clamp(4px, .75dvh, 8px);
   --inset:clamp(14px,2.6dvh,32px);
   padding:var(--inset) 0 var(--inset) var(--inset);
   grid-template-areas: "arena nav" "arena controls";
@@ -1483,4 +1482,45 @@ body:has(.record-entry-card.keyboard-open) header {
 @media(max-height:690px){
  .record-entry-card {gap:6px;padding:12px 18px}
  .record-entry form {gap:6px}
+}
+
+/* Two grip techniques, one shared push selection. */
+.choose .press-animations {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: center;
+  width: 100%;
+  gap: clamp(6px, 1vw, 16px);
+}
+.choose .press-example {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+  justify-items: center;
+  font-size: clamp(11px, 1.1vw, 16px);
+  color: var(--muted);
+  font-weight: 650;
+}
+.choose .press-example .grip,
+.choose .pinch-animation {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 440 / 230;
+  object-fit: contain;
+}
+@media (orientation: portrait), (max-width: 740px) {
+  .choose #push {
+    grid-template-columns: 1fr;
+    text-align: center;
+    gap: 4px;
+  }
+  .choose #push .press-animations {
+    grid-row: auto;
+    width: min(100%, 440px);
+    justify-self: center;
+  }
+  .choose #push .grip {
+    grid-row: auto;
+  }
 }
