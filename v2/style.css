@@ -1298,3 +1298,136 @@ main:has(.prepare) {
   #ranking.ranking-card i { width: 2.6em; height: 2.6em; }
   .record-entry-card { gap: 9px; }
 }
+
+/* Keep the game exit visible above the playing field on every viewport. */
+.playing {
+  grid-template-rows: auto 1fr;
+  align-content: start;
+  grid-template-columns: min(calc(100% - clamp(292px, 28vw, 450px)), calc((100dvh - 66px) * 1.175)) minmax(0, 1fr);
+}
+.playing > .game-nav {
+  grid-column: 1 / -1;
+  padding: 8px clamp(12px, 2vw, 28px);
+  border-bottom: 1px solid #e6e6e0;
+  background: #fff;
+  position: sticky;
+  top: 0;
+  z-index: 5;
+}
+.playing #leave {
+  background: var(--ink);
+  color: white;
+  border: 1px solid var(--ink);
+  min-height: 44px;
+  padding: 8px 16px;
+  font-size: clamp(14px, 1.2vw, 18px);
+  gap: 8px;
+}
+.playing #expand {
+  border: 1px solid #d9d9d4;
+  min-height: 44px;
+}
+.playing .event-game-overlay {
+  place-content: center;
+  padding: 10px;
+  background: #11131824;
+}
+.playing .event-game-overlay-message {
+  display: grid;
+  gap: clamp(5px, 0.8vw, 10px);
+  width: min(100%, 350px);
+  min-width: 0;
+  padding: clamp(10px, 1.6vw, 20px);
+  border-radius: 16px;
+  background: #19191cf2;
+  color: #fff;
+  text-align: center;
+  font-size: clamp(12px, 1.2vw, 18px);
+  box-shadow: 0 6px 22px #0003;
+}
+.playing #eventGameOverlayTitle {
+  font-size: 1.18em;
+  line-height: 1.2;
+}
+.playing #eventGameOverlayText {
+  display: block;
+  font-size: 0.9em;
+  line-height: 1.35;
+}
+.playing .event-game-overlay-message .event-game-live-force {
+  font-size: 0.85em;
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+}
+.playing .event-game-overlay-message .event-game-force-track {
+  height: clamp(16px, 2.2vw, 24px);
+  background: #696b70;
+}
+.playing .event-game-overlay-message .event-game-force-fill {
+  background: #ffffff35;
+  border-right: 4px solid #fff;
+}
+.playing .event-game-overlay-message .event-game-force-ready-zone {
+  background: #56c48c;
+}
+.playing .cue:empty {
+  display: none;
+}
+@media (orientation: portrait), (max-width: 740px) and (min-height: 580px) {
+  .playing {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto 1fr;
+  }
+  .playing > .game-nav {
+    grid-column: 1;
+  }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  .playing .event-game-overlay-message {
+    padding: 7px 10px;
+    gap: 4px;
+  }
+}
+/* Record entry starts high and remains scrollable above an on-screen keyboard. */
+main:has(.record-entry) {
+  align-items: start;
+  padding-top: clamp(8px, 2dvh, 24px);
+  padding-bottom: calc(24px + var(--keyboard-inset, 0px));
+}
+.record-entry {
+  margin: 0 auto;
+}
+.record-entry-card {
+  gap: clamp(8px, 1.2dvh, 12px);
+}
+.record-heading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  text-align: left;
+}
+.record-heading .record-emblem {
+  flex: 0 0 auto;
+  width: clamp(40px, 7dvh, 64px);
+  height: clamp(40px, 7dvh, 64px);
+}
+.record-heading h1 {
+  font-size: clamp(26px, 4.4dvh, 44px);
+}
+.record-heading p {
+  font-size: 1.05em;
+  font-weight: 800;
+}
+.record-entry input {
+  scroll-margin-top: 12px;
+}
+.record-entry .primary {
+  min-height: 48px;
+}
+body:has(.record-entry-card.keyboard-open) header {
+  display: none;
+}
+.record-entry-card.keyboard-open {
+  padding-block: 12px;
+}
