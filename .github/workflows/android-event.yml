@@ -24,7 +24,7 @@ jobs:
       - name: Install web dependencies
         run: npm ci
       - name: Test ranking logic
-        run: node --test tests/v2-game-rankings.test.mjs tests/v2-outbox.test.mjs
+        run: node --test tests/v2-game-rankings.test.mjs tests/v2-outbox.test.mjs tests/grip-packet.test.mjs
       - name: Version
         shell: bash
         run: |
