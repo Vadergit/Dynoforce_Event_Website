@@ -113,37 +113,72 @@ function home() {
 
 function showRankings() {
   show(
-    "standings",
+    "rankings-page",
     `<h1>Ranglisten</h1>
-    <div class="modes" aria-label="Rangliste auswählen">
+    <div class="modes ranking-tabs" aria-label="Rangliste auswählen">
+      <button id="all">Alle</button>
       <button id="view">Kraftreaktor Challenge</button>
       ${Object.entries(games)
         .map(([id, [title]]) => `<button id="${id}">${title}</button>`)
         .join("")}
-    </div><div id="list"></div>`,
+    </div><div id="list" aria-live="polite"></div>`,
     home,
   );
-  const tabs = $(".standings .modes");
+  const tabs = $(".ranking-tabs");
+  const list = $("#list");
+  function gameBoard(id) {
+    const board = document.createElement("div");
+    board.className = "board game-ranking";
+    board.innerHTML = `<h2>${games[id][0]}</h2><p>Auf diesem Tablet · Punkte</p>
+      <div class="ranking-columns"><span>Platz</span><span>Name</span><span>Punkte</span></div>
+      <ol class="ranking-rows"></ol>`;
+    const rows = localGames.rows(id);
+    const target = board.querySelector(".ranking-rows");
+    if (rows.length) renderRows(rows, null, String, target);
+    else {
+      const empty = document.createElement("li");
+      empty.className = "ranking-empty";
+      empty.textContent = "Noch keine Einträge.";
+      target.append(empty);
+    }
+    return board;
+  }
+  function forceBoard() {
+    const board = document.createElement("iframe");
+    board.title = "Kraftreaktor Rangliste";
+    board.src = leaderboard;
+    board.onload = () => {
+      try {
+        const doc = board.contentDocument;
+        if (!doc) return;
+        const style = doc.createElement("style");
+        style.textContent = ".public-event-shell .content-inner {max-width:none!important;width:100%} .public-event-shell .content {padding-inline:clamp(8px,1.5vw,24px)!important}";
+        doc.head.append(style);
+        for (const event of ["pointerdown", "scroll", "keydown"])
+          doc.addEventListener(event, activity, true);
+      } catch {
+        // The embedded public page remains usable without optional styling.
+      }
+    };
+    return board;
+  }
   function openBoard(id) {
     for (const tab of tabs.children)
       tab.setAttribute("aria-pressed", tab.id === id);
-    const list = $("#list");
-    if (id === "view") {
-      list.innerHTML = `<iframe title="Kraftreaktor Rangliste" src="${leaderboard}"></iframe>`;
-      const board = $("iframe");
-      board.onload = () => {
-        for (const event of ["pointerdown", "scroll", "keydown"])
-          board.contentDocument?.addEventListener(event, activity, true);
-      };
-    } else {
-      const rows = localGames.rows(id);
-      list.innerHTML = `<div class="board"><h2>${games[id][0]}</h2><p>Auf diesem Tablet · Punkte</p><ol id="leaders"></ol></div>`;
-      if (rows.length) renderRows(rows, null, String);
-      else $("#leaders").textContent = "Noch keine Einträge.";
+    list.replaceChildren();
+    if (id === "all") {
+      const group = document.createElement("div");
+      group.className = "game-rankings-grid";
+      for (const key of Object.keys(games)) group.append(gameBoard(key));
+      list.append(group, forceBoard());
+    } else if (id === "view") {
+      list.append(forceBoard());
+    } else if (Object.hasOwn(games, id)) {
+      list.append(gameBoard(id));
     }
   }
   for (const tab of tabs.children) tab.onclick = () => openBoard(tab.id);
-  openBoard("view");
+  openBoard("all");
 }
 
 function selectGame() {
@@ -394,7 +429,7 @@ function live() {
   frame = requestAnimationFrame(update);
 }
 
-function renderRows(visible, own, format) {
+function renderRows(visible, own, format, target = $("#leaders")) {
   for (const row of visible) {
     const item = document.createElement("li");
     if (row === own) item.className = "mine";
@@ -403,7 +438,7 @@ function renderRows(visible, own, format) {
       cell.textContent = text;
       item.append(cell);
     }
-    $("#leaders").append(item);
+    target.append(item);
   }
 }
 
