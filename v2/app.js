@@ -29,6 +29,7 @@ const kg = (value) => value.toFixed(1).replace(".", ",") + " kg";
 const leaderboard = new URL("../#/e/" + eventId, location.href).href;
 const timeouts = { live: 30000, playing: 30000 };
 let lastForce = 0;
+let freeBest = 0;
 const button = (id, label) =>
   `<button class="primary" id="${id}">${label} ${arrow}</button>`;
 
@@ -70,6 +71,7 @@ function show(next, html, back) {
 }
 
 function home() {
+  freeBest = 0;
   dialog.close();
   game = null;
   name = "";
@@ -96,28 +98,15 @@ function home() {
   QRCode.toCanvas($("#ranking canvas"), leaderboard, { scale: 5, margin: 4 });
   $("#ranking").onclick = () => {
     show(
-      "ranking",
-      `<h1>Kraftreaktor Challenge</h1>
-    <p>Scanne den Code für die Kraft-Rangliste.</p><canvas></canvas>
-    ${button("view", "Rangliste hier ansehen")}`,
+      "standings",
+      `<iframe title="Kraftreaktor Rangliste" src="${leaderboard}"></iframe>`,
       home,
     );
-    $("#view").onclick = () => {
-      show(
-        "standings",
-        `<iframe title="Kraftreaktor Rangliste" src="${leaderboard}"></iframe>`,
-        home,
-      );
-      const board = $("iframe");
-      board.onload = () => {
-        for (const event of ["pointerdown", "scroll", "keydown"])
-          board.contentDocument?.addEventListener(event, activity, true);
-      };
+    const board = $("iframe");
+    board.onload = () => {
+      for (const event of ["pointerdown", "scroll", "keydown"])
+        board.contentDocument?.addEventListener(event, activity, true);
     };
-    QRCode.toCanvas($(".ranking canvas"), leaderboard, {
-      scale: 10,
-      margin: 4,
-    });
   };
   $("#play").onclick = selectGame;
   $("#measure").onclick = () => {
@@ -127,6 +116,7 @@ function home() {
 }
 
 function selectGame() {
+  freeBest = 0;
   name = "";
   game = null;
   if (demo) force = 0;
@@ -298,9 +288,12 @@ function begin() {
         result(value);
         return true;
       }
-      if (!demo && localGames.isRecord(game, value)) {
-        freeRecord(value);
-        return true;
+      if (!demo && value > freeBest) {
+        freeBest = value;
+        if (localGames.isRecord(game, value)) {
+          freeRecord(value);
+          return true;
+        }
       }
       return false;
     });
