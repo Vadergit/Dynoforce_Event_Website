@@ -334,6 +334,13 @@ function begin() {
     });
     sample = engine.update;
     sample(force * (pull ? 1 : -1));
+    if (!demo && !gameBoardsReady) {
+      const notice = document.createElement("p");
+      notice.className = "game-ranking-status";
+      notice.textContent = "Rangliste wird geladen …";
+      $(".game-title").append(notice);
+      void refreshGameBoards().then(()=>{ if(notice.isConnected) notice.textContent=gameBoardsReady?"":"Rangliste nicht erreichbar · anonym spielen"; });
+    }
     return;
   }
   let n = 3;
@@ -409,11 +416,11 @@ function live() {
   frame = requestAnimationFrame(update);
 }
 
-function renderRows(visible, own, format, target = $("#leaders")) {
+function renderRows(visible, own, format, target = $("#leaders"), showPoints = false) {
   for (const row of visible) {
     const item = document.createElement("li");
     if (row === own) item.className = "mine";
-    for (const text of [row.rank + ".", row.name, format(row.value)]) {
+    for (const text of [row.rank + ".", row.name, format(row.value) + (showPoints ? " · " + row.points + " P." : "")]) {
       const cell = document.createElement("span");
       cell.textContent = text;
       item.append(cell);
@@ -565,7 +572,7 @@ function result(value, entryName = name, points = 0) {
       $("#saved").textContent = status;
       const visible = rows.slice(0, 5);
       if (!visible.includes(own)) visible[4] = own;
-      renderRows(visible,own,format);
+      renderRows(visible,own,format,$("#leaders"),!!request.game);
     })
     .catch(() => {
       if (!panel.isConnected) return;
