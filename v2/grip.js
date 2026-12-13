@@ -2,7 +2,8 @@
 const service = "6e400001-b5a3-f393-e0a9-e50e24dcca9e";
 const state = "6e400003-b5a3-f393-e0a9-e50e24dcca9e";
 
-export async function connect(onSample, onLoss) {
+export async function connect(onSample, onLoss, options) {
+  if(window.DynoAndroid) return window.DynoAndroid.connect(onSample,onLoss,options);
   const device = await navigator.bluetooth.requestDevice({
     filters: [{ services: [service] }],
   });
