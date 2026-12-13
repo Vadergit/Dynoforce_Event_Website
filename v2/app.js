@@ -7,8 +7,7 @@ import { connect } from "./grip.js";
 
 const eventService = () => import("./event.js");
 const privacyUrl = new URL("../#/privacy/" + eventId, location.href).href;
-let ranked = false,
-  gender = "",
+let gender = "",
   publish = false,
   pending = false,
   resultClock;
@@ -82,7 +81,7 @@ function home() {
   if (demo) force = 0;
   warm = demo = false;
   gender = "";
-  ranked = publish = false;
+  publish = false;
   localGames.cleanupLegacy();
   show(
     "home",
@@ -125,11 +124,9 @@ function selectGame() {
   game = null;
   if (demo) force = 0;
   demo = false;
-  ranked = false;
   show(
     "games",
     `<h1>Was möchtest du spielen?</h1>
-    <div class="modes"><button id="free" aria-pressed="true">Freies Spiel</button><button id="ranked" aria-pressed="false">Mit Rangliste</button></div>
     <div class="game-list">${Object.entries(games)
       .map(
         ([id, [title, subtitle]]) =>
@@ -139,41 +136,32 @@ function selectGame() {
     home,
   );
   engine = previews();
-  for (const id of ["free", "ranked"])
-    $("#" + id).onclick = () => {
-      ranked = id === "ranked";
-      $("#free").setAttribute("aria-pressed", !ranked);
-      $("#ranked").setAttribute("aria-pressed", ranked);
-    };
   for (const id of Object.keys(games))
     $("#" + id).onclick = () => {
       game = id;
-      if (ranked) prepare();
-      else choose();
+      choose();
     };
 }
 
 function prepare() {
+  // The pre-registration form is exclusively for force measurements.
+  if (game) return choose();
   publish = false;
   show(
     "prepare",
-    `<h1>${game ? games[game][0] : "Kraft messen"}</h1>
+    `<h1>Kraft messen</h1>
   <form>
     <label for="name">Dein Vorname oder Spitzname</label>
     <input id="name" placeholder="Name eingeben" maxlength="22" autocomplete="off" enterkeyhint="done" required>
-    ${
-      game
-        ? ""
-        : `<fieldset><legend>Kategorie für die Rangliste</legend>
+    <fieldset><legend>Kategorie für die Rangliste</legend>
     <label><input type="radio" name="gender" value="female" required>Frau</label>
     <label><input type="radio" name="gender" value="male" required>Mann</label></fieldset>
-    <label class="check"><input type="checkbox" required>Ich bin aufgewärmt.</label>`
-    }
+    <label class="check"><input type="checkbox" required>Ich bin aufgewärmt.</label>
     ${button("next", "Weiter")}
-    <aside class="notice"><div><span id="notice">${game ? "Dein Name und dein bester Punktestand bleiben auf diesem Tablet gespeichert. Spiele werden nicht online veröffentlicht." : "Event-Anmeldung wird geprüft …"}</span>
+    <aside class="notice"><div><span id="notice">Event-Anmeldung wird geprüft …</span>
     <a id="privacy" href="${privacyUrl}">Datenschutz beim Event</a></div><canvas aria-label="QR-Code zum Datenschutz"></canvas></aside>
   </form>`,
-    game ? selectGame : home,
+    home,
   );
   const form = $("form"),
     input = $("#name");
@@ -188,7 +176,7 @@ function prepare() {
     $("iframe").onload = (e) =>
       e.target.contentDocument?.addEventListener("scroll", activity, true);
   };
-  let checking = !game;
+  let checking = true;
   input.value = name;
   if (!game) {
     if (gender) form.elements.gender.value = gender;
@@ -253,7 +241,7 @@ function choose() {
       ${out ? "Hände auseinander" : "Hände zusammen"}</button>`,
       )
       .join("")}</div>`,
-    game && !ranked ? selectGame : prepare,
+    game ? selectGame : prepare,
   );
   $("#pull").onclick = () => start(true);
   $("#push").onclick = () => start(false);
@@ -281,17 +269,13 @@ function begin() {
   if (game) {
     show(
       "playing",
-      `<div class="game-nav"><button id="leave"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>Spiel beenden</button><button id="expand" aria-label="Vollbild umschalten">${$("#full").innerHTML}</button></div><div class="arena"></div><div class="controls"><div class="game-title"><small>${ranked ? "Ranglistenspiel" : "Freies Spiel"} · ${direction()}</small><h2>${games[game][0]}</h2><p class="gameHint"></p></div></div>
+      `<div class="game-nav"><button id="leave"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>Spiel beenden</button><button id="expand" aria-label="Vollbild umschalten">${$("#full").innerHTML}</button></div><div class="arena"></div><div class="controls"><div class="game-title"><small>${direction()}</small><h2>${games[game][0]}</h2><p class="gameHint"></p></div></div>
     ${demo ? '<label class="sim">Demo · Kraftregler<input type="range" min="0" step=".1" value="0"></label>' : ""}`,
     );
     $("#leave").onclick = selectGame;
     $("#expand").hidden = !document.fullscreenEnabled;
     $("#expand").onclick = $("#full").onclick;
     engine = playGame($(".playing"), game, demo, pull, (value) => {
-      if (ranked) {
-        result(value);
-        return true;
-      }
       if (!demo && value > freeBest) {
         freeBest = value;
         if (localGames.isRecord(game, value)) {
@@ -384,7 +368,7 @@ function freeRecord(value) {
     `<div class="record-entry-card">
       <div class="record-heading"><span class="record-emblem" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 3h8v6a4 4 0 0 1-8 0V3ZM8 5H4v2a4 4 0 0 0 4 4m8-6h4v2a4 4 0 0 1-4 4m-4 2v5m-5 3h10m-8-3h6v3"/></svg></span>
       <div><h1>Neuer Rekord!</h1><p>${games[game][0]} · ${value} ${value === 1 ? "Punkt" : "Punkte"}</p></div></div>
-      <p>Möchtest du deinen Rekord doch in die Rangliste eintragen?</p>
+      <p>Möchtest du deinen Rekord in die Rangliste eintragen?</p>
       <form>
         <label for="record-name">Dein Vorname oder Spitzname</label>
         <input id="record-name" placeholder="Name eingeben" maxlength="22" autocomplete="off" enterkeyhint="done" required>
@@ -453,7 +437,13 @@ function freeRecord(value) {
   form.onsubmit = (event) => {
     event.preventDefault();
     const entryName = input.value.trim();
-    if (entryName) result(value, entryName);
+    if (entryName && !demo && localGames.isRecord(game, value)) {
+      result(value, entryName);
+    } else if (entryName) {
+      // Another tab may have recorded an equal or better score meanwhile.
+      save.disabled = true;
+      form.querySelector("label").textContent = "Der Rekord wurde inzwischen erreicht oder übertroffen.";
+    }
   };
   $("#skip-record").onclick = () => start(pull);
 }
