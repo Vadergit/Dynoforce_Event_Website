@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 230" width="440" height="230" role="img" aria-labelledby="title desc">
+  <title id="title">Pinch am DynoGrip</title>
+  <desc id="desc">Lege den Daumen und die vier Finger derselben Hand in gegenüberliegende Mulden. Drücke die Finger gegen den Daumen und lass wieder locker.</desc>
+  <style>
+    .hand {animation:grasp 3.4s ease-in-out infinite}
+    .squeeze {transform-origin:218px 73px;animation:squeeze 3.4s ease-in-out infinite}
+    .arrow {animation:direction 3.4s ease-in-out infinite}
+    @keyframes grasp {
+      0%,10%,100%{transform:translate(-5px,-27px)}
+      35%,85%{transform:translate(0,0)}
+    }
+    @keyframes squeeze {
+      0%,35%,85%,100%{transform:scaleX(1)}
+      62%,75%{transform:scaleX(.94)}
+    }
+    @keyframes direction {
+      0%,24%,95%,100%{opacity:0;transform:translateX(0)}
+      35%{opacity:1;transform:translateX(0)}
+      62%,82%{opacity:1;transform:translateX(14px)}
+    }
+    @media(prefers-reduced-motion:reduce){.hand,.squeeze,.arrow{animation:none}}
+  </style>
+  <defs>
+    <g id="half">
+      <path d="M105 148V130Q105 123 114 118L177 83Q182 80 188 80H218V155H112Q105 155 105 148Z" fill="#f9fafb"/>
+      <path d="M114 134L182 95H209V145H114Z" fill="#e3e6e8" stroke="#b8bec2" stroke-width="2"/>
+    </g>
+  </defs>
+  <g stroke="#202225" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" fill="#fff">
+    <ellipse cx="220" cy="162" rx="107" ry="5" stroke="none" fill="#17191b" opacity=".09"/>
+    <g class="hand">
+      <g class="squeeze">
+        <path d="M-12 31L111 47Q128 50 161 40L203 30Q228 31 243 36L286 63Q299 72 298 88L297 105Q296 117 286 116Q279 117 277 111Q268 115 264 108Q255 111 250 103Q239 104 239 91L239 79L205 67Q196 62 183 66L163 75L165 97Q166 108 156 111Q146 113 142 103L135 86Q123 77 104 79L-12 96"/>
+        <path d="M202 31Q221 29 236 39L274 65Q285 72 284 86L283 106Q283 110 278 112M189 35Q207 32 223 42L261 67Q271 73 270 86L269 102Q269 106 264 108M173 41Q193 36 209 45L248 70Q258 76 257 87L256 98Q255 102 250 103" fill="none"/>
+        <path d="M163 75L151 80M145 91Q151 87 158 87" fill="none" stroke-width="2.5"/>
+      </g>
+    </g>
+    <use href="#half"/><use href="#half" transform="translate(440 0) scale(-1 1)"/>
+    <text x="241" y="137" font-family="system-ui,sans-serif" font-weight="600" font-size="12" letter-spacing="-.4" stroke="none" fill="#53575c">DynoGrip</text>
+    <rect x="193" y="107" width="6" height="16" rx="3" stroke-width="1.5"/>
+    <circle cx="196" cy="133" r="4" fill="#ffcb27" stroke-width="2"/>
+    <g class="arrow"><path d="M96 193H190m-17-16 17 16-17 16" fill="none" stroke-width="9"/></g>
+    <g transform="translate(440 0) scale(-1 1)"><g class="arrow"><path d="M96 193H190m-17-16 17 16-17 16" fill="none" stroke-width="9"/></g></g>
+  </g>
+</svg>

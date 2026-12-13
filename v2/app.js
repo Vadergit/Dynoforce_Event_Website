@@ -2,7 +2,7 @@ import { eventId, localGames } from "./rankings.js";
 import QRCode from "qrcode";
 import { games, previews, playGame } from "./games.js";
 import { hands } from "./hands.js";
-import { arrow, artwork } from "./art.js";
+import { arrow, artwork, cup } from "./art.js";
 import { connect } from "./grip.js";
 
 const eventService = () => import("./event.js");
@@ -95,28 +95,55 @@ function home() {
         <span class="caption"><span><strong>Kraft messen</strong>Finde heraus, wie stark du bist.</span><i>${arrow}</i></span>
       </button>
     </div>
-    <button id="ranking" class="ranking-card"><canvas aria-label="QR-Code zur Rangliste"></canvas>
-      <span class="ranking-copy"><small>Kraftreaktor Challenge</small><b>Rangliste</b><span>Hier ansehen oder QR-Code mit dem Handy scannen.</span></span>
-      <i aria-hidden="true">${arrow}</i></button>`,
+    <button id="ranking" class="card">
+      ${cup}<span class="rank-title"><strong>Ranglisten</strong>Kraftreaktor Challenge &amp; Spiele</span>
+      <span class="scan">Kraft-Rangliste<br>scannen</span>
+      <canvas aria-label="QR-Code zur Kraftreaktor Challenge"></canvas>
+      <i>${arrow}</i>
+    </button>`,
   );
   QRCode.toCanvas($("#ranking canvas"), leaderboard, { scale: 5, margin: 4 });
-  $("#ranking").onclick = () => {
-    show(
-      "standings",
-      `<iframe title="Kraftreaktor Rangliste" src="${leaderboard}"></iframe>`,
-      home,
-    );
-    const board = $("iframe");
-    board.onload = () => {
-      for (const event of ["pointerdown", "scroll", "keydown"])
-        board.contentDocument?.addEventListener(event, activity, true);
-    };
-  };
+  $("#ranking").onclick = showRankings;
   $("#play").onclick = selectGame;
   $("#measure").onclick = () => {
     game = false;
     prepare();
   };
+}
+
+function showRankings() {
+  show(
+    "standings",
+    `<h1>Ranglisten</h1>
+    <div class="modes" aria-label="Rangliste auswählen">
+      <button id="view">Kraftreaktor Challenge</button>
+      ${Object.entries(games)
+        .map(([id, [title]]) => `<button id="${id}">${title}</button>`)
+        .join("")}
+    </div><div id="list"></div>`,
+    home,
+  );
+  const tabs = $(".standings .modes");
+  function openBoard(id) {
+    for (const tab of tabs.children)
+      tab.setAttribute("aria-pressed", tab.id === id);
+    const list = $("#list");
+    if (id === "view") {
+      list.innerHTML = `<iframe title="Kraftreaktor Rangliste" src="${leaderboard}"></iframe>`;
+      const board = $("iframe");
+      board.onload = () => {
+        for (const event of ["pointerdown", "scroll", "keydown"])
+          board.contentDocument?.addEventListener(event, activity, true);
+      };
+    } else {
+      const rows = localGames.rows(id);
+      list.innerHTML = `<div class="board"><h2>${games[id][0]}</h2><p>Auf diesem Tablet · Punkte</p><ol id="leaders"></ol></div>`;
+      if (rows.length) renderRows(rows, null, String);
+      else $("#leaders").textContent = "Noch keine Einträge.";
+    }
+  }
+  for (const tab of tabs.children) tab.onclick = () => openBoard(tab.id);
+  openBoard("view");
 }
 
 function selectGame() {
@@ -361,6 +388,19 @@ function live() {
   frame = requestAnimationFrame(update);
 }
 
+function renderRows(visible, own, format) {
+  for (const row of visible) {
+    const item = document.createElement("li");
+    if (row === own) item.className = "mine";
+    for (const text of [row.rank + ".", row.name, format(row.value)]) {
+      const cell = document.createElement("span");
+      cell.textContent = text;
+      item.append(cell);
+    }
+    $("#leaders").append(item);
+  }
+}
+
 function freeRecord(value) {
   show(
     "record-entry",
@@ -372,7 +412,8 @@ function freeRecord(value) {
         <label for="record-name">Dein Vorname oder Spitzname</label>
         <input id="record-name" placeholder="Name eingeben" maxlength="22" autocomplete="off" enterkeyhint="done" required>
         ${button("save-record", "In Rangliste eintragen")}
-        <button type="button" id="skip-record">Ohne Eintrag weiterspielen</button>
+        <button type="button" id="skip-record">Anonym weiterspielen</button>
+        <button type="button" id="leave">Spiel beenden</button>
       </form>
       <small>Dein Name und dein Punktestand bleiben auf diesem Tablet gespeichert. Ohne Eintrag wird nichts gespeichert.</small>
     </div>`,
@@ -445,6 +486,7 @@ function freeRecord(value) {
     }
   };
   $("#skip-record").onclick = () => start(pull);
+  $("#leave").onclick=selectGame;
 }
 
 function result(value, entryName = name) {
@@ -498,16 +540,7 @@ function result(value, entryName = name) {
       $("#saved").textContent = status;
       const visible = rows.slice(0, 5);
       if (!visible.includes(own)) visible[4] = own;
-      for (const row of visible) {
-        const item = document.createElement("li");
-        if (row === own) item.className = "mine";
-        for (const text of [row.rank + ".", row.name, format(row.value)]) {
-          const cell = document.createElement("span");
-          cell.textContent = text;
-          item.append(cell);
-        }
-        $("#leaders").append(item);
-      }
+      renderRows(visible,own,format);
     })
     .catch(() => {
       if (!panel.isConnected) return;

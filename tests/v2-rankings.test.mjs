@@ -55,6 +55,14 @@ test("local leaderboards isolate games and never persist a demo", () => {
       2,
     );
     assert.equal(localGames.record({ ...entry, value: 5 }).own.value, 8);
+    assert(!localGames.isRecord("pong", 8));
+    assert(localGames.isRecord("pong", 9));
+    assert(!localGames.isRecord("pong", 0));
+    assert(!localGames.isRecord("pong", 7));
+    assert.deepEqual(
+      localGames.rows("pong").map((row) => row.value),
+      [8, 3],
+    );
   } finally {
     if (original) Object.defineProperty(globalThis, "localStorage", original);
     else delete globalThis.localStorage;

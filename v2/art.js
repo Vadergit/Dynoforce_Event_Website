@@ -24,3 +24,10 @@ export function artwork(game) {
   <path d="M79 44l13 15M65 61l15 7m17-37 6 16M340 53l-15 17m30 3-19 9"/>
   <g class="float">${game ? pad : meter}</g></svg>`;
 }
+
+export const cup = `<svg class="trophy art" viewBox="0 0 100 100" aria-hidden="true" fill="white" stroke="#19191c" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M26 22H10q0 28 24 30m40-30h16q0 28-24 30M45 58v9q0 8-10 10h30q-10-2-10-10v-9"/>
+  <path d="M24 13h52q0 48-26 48T24 13Z" fill="#ffcd36"/>
+  <path d="m50 24 4 8 9 1-6 6 1 9-8-4-8 4 1-9-6-6 9-1z" stroke-width="3"/>
+  <rect x="30" y="78" width="40" height="10" rx="3"/>
+</svg>`;

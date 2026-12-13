@@ -53,6 +53,11 @@ function combinedEntries(data, game) {
 }
 export const localGames = {
   cleanupLegacy: legacyBoards,
+  rows(game) {
+    const rows=combinedEntries(readBoards(),game).sort((a,b)=>b.value-a.value);
+    rows.forEach((row,i)=>{row.rank=i && row.value===rows[i-1].value ? rows[i-1].rank : i+1;});
+    return rows;
+  },
   isRecord(game, value) {
     if (!Number.isFinite(value) || value <= 0) return false;
     return combinedEntries(readBoards(), game).every((row) => value > row.value);
