@@ -10,7 +10,7 @@ execFileSync("npm",["run","build"],{cwd:root,stdio:"inherit"});
 await rm(www,{recursive:true,force:true});
 await cp(path.join(root,"dist"),www,{recursive:true});
 let index=await readFile(path.join(www,"index.html"),"utf8");
-index=index.replace("<head>",'<head><script>if(!location.hash)location.replace("./v2/");</script>');
+index=index.replace("<head>",'<head><script>if(!location.hash)location.replace("./v2/index.html");</script>');
 await writeFile(path.join(www,"index.html"),index);
 await build({entryPoints:[path.join(dir,"bridge.js")],bundle:true,format:"iife",platform:"browser",outfile:path.join(www,"v2","android-bridge.js"),define:{__APP_VERSION__:JSON.stringify(version)}});
 const page=path.join(www,"v2","index.html");
