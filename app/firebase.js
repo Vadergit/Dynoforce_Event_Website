@@ -1,6 +1,6 @@
 import { initializeApp } from "firebase/app";
 import { getAuth } from "firebase/auth";
-import { getFirestore } from "firebase/firestore";
+import { getFirestore, initializeFirestore, persistentLocalCache, persistentMultipleTabManager } from "firebase/firestore";
 import { getStorage } from "firebase/storage";
 
 const fallbackConfig = {
@@ -25,5 +25,14 @@ const config = envConfig.projectId ? envConfig : fallbackConfig;
 const app = initializeApp(config);
 
 export const auth = getAuth(app);
-export const db = getFirestore(app);
+// Reuse cached snapshots and resume tokens across page reloads and the V2 iframe.
+function createFirestore() {
+  try {
+    return initializeFirestore(app, {localCache:persistentLocalCache({tabManager:persistentMultipleTabManager()})});
+  } catch (error) {
+    console.warn("Persistent Firestore cache unavailable",error);
+    return getFirestore(app);
+  }
+}
+export const db = createFirestore();
 export const storage = getStorage(app);
