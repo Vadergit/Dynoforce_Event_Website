@@ -1,0 +1,12 @@
+{
+  "appId": "ch.dynoforce.event",
+  "appName": "DynoForce Event",
+  "webDir": "www",
+  "server": {
+    "hostname": "localhost",
+    "androidScheme": "https"
+  },
+  "android": {
+    "allowMixedContent": false
+  }
+}
