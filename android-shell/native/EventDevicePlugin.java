@@ -3,6 +3,11 @@ import android.app.Activity;
 import android.content.Intent;
 import android.net.Uri;
 import android.view.View;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.print.PrintManager;
+import android.print.PrintAttributes;
+import android.content.Context;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
@@ -26,6 +31,29 @@ public class EventDevicePlugin extends Plugin {
         else getActivity().stopLockTask();
         call.resolve();
       }catch(Exception e){call.reject("Bildschirmfixierung nicht verfügbar",e);}
+    });
+  }
+  private WebView printView;
+  @PluginMethod public void printHtml(PluginCall call) {
+    String html=call.getString("html");
+    if(html==null){call.reject("Kein Dokument");return;}
+    getActivity().runOnUiThread(()->{
+      try{
+        printView=new WebView(getActivity());
+        printView.getSettings().setJavaScriptEnabled(false);
+        printView.setWebViewClient(new WebViewClient(){
+          private boolean submitted=false;
+          @Override public void onPageFinished(WebView view,String url){
+            if(submitted)return;submitted=true;
+            try{
+              PrintManager pm=(PrintManager)getActivity().getSystemService(Context.PRINT_SERVICE);
+              pm.print("DynoForce Event",view.createPrintDocumentAdapter("DynoForce Event"),new PrintAttributes.Builder().setMediaSize(PrintAttributes.MediaSize.ISO_A4).build());
+              call.resolve();
+            }catch(Exception e){call.reject("Drucken nicht möglich",e);}
+          }
+        });
+        printView.loadDataWithBaseURL("https://event.dynoforce.ch/",html,"text/html","UTF-8",null);
+      }catch(Exception e){call.reject("Drucken nicht möglich",e);}
     });
   }
   @PluginMethod public void openUpdates(PluginCall call) {
