@@ -33,9 +33,26 @@ let lastForce = 0;
 let freeBest = {};
 let gameBoards = {};
 let gameBoardsReady = false;
+let rankingWarmup, rankingRefresh;
+let onGameBoardsChanged;
+function updateGameBoards(boards) {
+  const changed = !gameBoardsReady || JSON.stringify(boards) !== JSON.stringify(gameBoards);
+  gameBoards = boards;
+  gameBoardsReady = true;
+  if (changed) onGameBoardsChanged?.();
+}
+function warmRankingCache() {
+  if (!rankingWarmup) rankingWarmup = eventService().then(service=>{
+    service.subscribeGameRankings(updateGameBoards);
+    service.warmRankings();
+    return service;
+  }).catch(error=>{rankingWarmup=null;throw error;});
+  return rankingWarmup;
+}
 async function refreshGameBoards() {
-  try { gameBoards = await (await eventService()).readGameRankings(); gameBoardsReady = true; }
-  catch { gameBoardsReady = false; }
+  if (rankingRefresh) return rankingRefresh;
+  rankingRefresh = warmRankingCache().then(service=>service.readGameRankings()).then(updateGameBoards).catch(()=>{}).finally(()=>{rankingRefresh=null;});
+  return rankingRefresh;
 }
 let releasePageListeners;
 const button = (id, label) =>
@@ -126,12 +143,26 @@ function showRankings() {
     </div><div id="list" aria-live="polite"></div>`,home);
   const tabs=$(".ranking-tabs"),list=$("#list");
   let selected="view";
+  let board;
+  const gamePanel=document.createElement("div");
+  gamePanel.hidden=true;
+  list.append(gamePanel);
+  function paintGame(){
+    if(selected==="view"||!gamePanel.isConnected)return;
+    const html=gameBoardsReady?gameRankingsMarkup(gameBoards,selected):"<p>Rangliste wird geladen …</p>";
+    if(gamePanel.dataset.rendered!==html){gamePanel.innerHTML=html;gamePanel.dataset.rendered=html;}
+  }
+  onGameBoardsChanged=paintGame;
+  releasePageListeners=()=>{if(onGameBoardsChanged===paintGame)onGameBoardsChanged=null;};
   function openBoard(id) {
     selected=id;
     for(const tab of tabs.children) tab.setAttribute("aria-pressed",tab.id===id);
     if(id==="view") {
-      list.innerHTML=`<iframe title="Kraftreaktor Ranglisten" src="${leaderboard}"></iframe>`;
-      const board=list.querySelector("iframe");
+      gamePanel.hidden=true;
+      if(board){board.hidden=false;return;}
+      board=document.createElement("iframe");
+      board.title="Kraftreaktor Ranglisten";
+      board.src=leaderboard;
       board.onload=()=>{
         try {
           const doc=board.contentDocument;
@@ -142,11 +173,15 @@ function showRankings() {
           for(const event of ["pointerdown","scroll","keydown"])doc.addEventListener(event,activity,true);
         }catch{}
       };
+      list.prepend(board);
     }else {
-      list.innerHTML=gameBoardsReady?gameRankingsMarkup(gameBoards,id):"<p>Rangliste wird geladen …</p>";
-      void refreshGameBoards().then(()=>{
-        if(!list.isConnected||selected!==id)return;
-        list.innerHTML=gameBoardsReady?gameRankingsMarkup(gameBoards,id):"<p>Rangliste momentan nicht verfügbar.</p>";
+      if(board)board.hidden=true;
+      gamePanel.hidden=false;
+      paintGame();
+      if(!gameBoardsReady)void refreshGameBoards().then(()=>{
+        if(!gamePanel.isConnected||selected!==id)return;
+        if(gameBoardsReady)paintGame();
+        else {gamePanel.innerHTML="<p>Rangliste momentan nicht verfügbar.</p>";gamePanel.dataset.rendered="";}
       });
     }
   }
@@ -558,7 +593,7 @@ function result(value, entryName = name, points = 0) {
   const request = { name: entryName, value, points, gender, mode, publish, demo, game };
   const score = game
     ? eventService().then(service=>service.saveGameRecord(request)).then(boards=>{
-        gameBoards=boards;gameBoardsReady=true;
+        updateGameBoards(boards);
         const rows=gameRows(boards,request.game,request.mode,request.gender);
         return {rows,own:rows[0],status:"In der öffentlichen Spielrangliste gespeichert"};
       })
@@ -673,3 +708,4 @@ $("#full").onclick = () =>
     ? document.exitFullscreen()
     : document.documentElement.requestFullscreen();
 home();
+void refreshGameBoards();
