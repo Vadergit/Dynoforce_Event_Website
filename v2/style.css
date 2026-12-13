@@ -1307,6 +1307,8 @@ main:has(.prepare) {
 }
 .playing > .game-nav {
   grid-column: 1 / -1;
+  flex-direction: row-reverse;
+  justify-content: flex-start;
   padding: 8px clamp(12px, 2vw, 28px);
   border-bottom: 1px solid #e6e6e0;
   background: #fff;
@@ -1324,6 +1326,7 @@ main:has(.prepare) {
   gap: 8px;
 }
 .playing #expand {
+  margin-right: auto;
   border: 1px solid #d9d9d4;
   min-height: 44px;
 }
