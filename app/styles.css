@@ -3512,3 +3512,19 @@ html.mobile-layout .public-event-shell .brand-sponsor-footer-frame {
     padding: 8px;
   }
 }
+
+/* Categorised game impulse tables. */
+.impulse-game{min-width:0;margin:16px 0;text-align:left}
+.impulse-game h3{font-size:clamp(20px,2vw,32px);margin:0 0 10px}
+.impulse-categories{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.impulse-category{min-width:0;border:1px solid #deded9;border-radius:12px;background:white;padding:clamp(8px,1.1vw,16px);overflow-x:auto}
+.impulse-category h4{margin:0 0 8px;font-size:1em}
+.impulse-category table{width:100%;border-collapse:collapse;font-size:clamp(12px,1.2vw,17px);font-variant-numeric:tabular-nums}
+.impulse-category th,.impulse-category td{padding:8px 5px;text-align:left;border-bottom:1px solid #e8e8e3}
+.impulse-category th:nth-child(n+3),.impulse-category td:nth-child(n+3){text-align:right;white-space:nowrap}
+.impulse-category td:nth-child(2){overflow-wrap:anywhere}
+@media(max-width:820px){.impulse-categories{grid-template-columns:1fr}}
+
+.public-event-shell .content-inner:has(.public-game-rankings){max-width:none;width:100%}
+.public-game-rankings{margin-top:18px;text-align:left}
+.public-game-rankings>.impulse-game{margin:20px 0}
