@@ -36,6 +36,11 @@ function today() {
 }
 export const localGames = {
   clearExpired: today,
+  isRecord(game, value) {
+    if (!Number.isFinite(value) || value <= 0) return false;
+    const rows = today().boards[game] || [];
+    return rows.every((row) => value > row.value);
+  },
   record({ game, name, value, demo }) {
     const data = today();
     const ranking = standings(data.boards[game] || [], name, value);
