@@ -9,7 +9,7 @@ for(const file of ["MainActivity.java","EventDevicePlugin.java"])await cp(path.j
 const manifest=path.join(app,"src/main/AndroidManifest.xml");
 let xml=await readFile(manifest,"utf8");
 xml=xml.replace(/@mipmap\/ic_launcher(?:_round)?/g,"@drawable/event_icon");
-xml=xml.replace("<application","<application android:allowBackup=\"false\"").replace(/ android:allowBackup="true"/g,"");
+xml=xml.replace(/\sandroid:allowBackup="[^"]*"/g,"").replace("<application","<application android:allowBackup=\"false\"");
 if(!xml.includes('android.permission.BLUETOOTH_SCAN'))xml=xml.replace("</manifest>",`
     <uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
@@ -26,4 +26,28 @@ let text=await readFile(gradle,"utf8");
 const code=process.env.ANDROID_VERSION_CODE||"1";
 if(!/^\d+$/.test(code))throw Error("Invalid version code");
 text=text.replace(/versionCode\s+\d+/,"versionCode "+code).replace(/versionName\s+"[^"]+"/,'versionName "1.0.'+code+'"');
+// Stable release signing uses private CI secrets.
+if(!text.includes("EVENT_ANDROID_KEYSTORE")){
+  text+=`
+android {
+    signingConfigs {
+        eventRelease {
+            if (System.getenv("EVENT_ANDROID_KEYSTORE")) {
+                storeFile file(System.getenv("EVENT_ANDROID_KEYSTORE"))
+                storePassword System.getenv("EVENT_ANDROID_STORE_PASSWORD")
+                keyAlias System.getenv("EVENT_ANDROID_KEY_ALIAS")
+                keyPassword System.getenv("EVENT_ANDROID_KEY_PASSWORD")
+            }
+        }
+    }
+    buildTypes {
+        release {
+            if (System.getenv("EVENT_ANDROID_KEYSTORE")) {
+                signingConfig signingConfigs.eventRelease
+            }
+        }
+    }
+}
+`;
+}
 await writeFile(gradle,text);
