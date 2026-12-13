@@ -1,0 +1,44 @@
+# DynoForce Event – Android
+
+Separate App-ID: `ch.dynoforce.event`. The existing website and React Native consumer app are independent; no changes are required in the consumer app. The Android shell embeds the same V2 web build and uses Capacitor 7 and the native Bluetooth LE plugin. The shared packet parser matches the consumer app's minimum 20-byte little-endian packet, UUIDs and force sanity limits. The existing event-specific sign inversion is retained.
+
+## Test APK
+
+Open GitHub Actions → Android Event APK → latest successful run → Artifacts. Download the ZIP and install the APK on the tablet. This is a debug/test APK unless the private signing secrets are configured. Android may require permission to install from the selected file manager. A debug build from a different runner may have a different signing key; **do not uninstall an existing event app with unsynchronized results**, and do not use debug builds as a permanent update channel.
+
+## Local development
+
+Requirements: Node 22, JDK 21, Android SDK 35/Android Studio, internet for dependencies and game assets during the build.
+
+```sh
+npm ci
+cd android-shell
+npm install
+npm run apk
+```
+
+APK: `android/app/build/outputs/apk/debug/app-debug.apk`. For Android Studio: `npm run sync`, then open the generated `android` project. No separate UI codebase is necessary.
+
+## First setup on the tablet
+
+1. Open the installed app online. Open the gear icon and sign in using the event organizer's existing Firebase email/password account. Verify the Event is available and authorized. The Android app has its own login session, separate from Chrome.
+2. Connect DynoGrip once. The last selected device is remembered; automatic reconnect uses increasing delays. After a BLE interruption the current round is reset to the selection screen, not silently continued.
+3. Optional: use screen pinning (Android may ask for confirmation; leaving pinning follows Android settings). This is not device-owner/MDM lockdown.
+4. Open the Challenge ranking once online. Confirm a test result arrives in the public leaderboard. Switch Wi-Fi off, record a new result, restart the app, and switch Wi-Fi on. Check the pending counter and public ranking.
+5. Verify force sign, all three games, PDF print dialog, and update behavior on the actual tablet.
+
+The APK includes web files and game sound/graphics assets downloaded at build time; no remote application URL is used to start the app. Firebase cache and the durable event outbox are reused. First authentication and initial data download require internet; cached branding images can depend on Android WebView caching. Do not clear app storage while results are pending.
+
+## Stable signing and updates
+
+Create a dedicated private signing keystore and configure these GitHub Actions repository secrets:
+- EVENT_ANDROID_KEYSTORE_BASE64
+- EVENT_ANDROID_STORE_PASSWORD
+- EVENT_ANDROID_KEY_ALIAS
+- EVENT_ANDROID_KEY_PASSWORD
+
+Keep the keystore backup safe. Do not share or commit the key or credentials. Once configured, builds generate a signed APK and AAB. Release tags `android-v<N>` with a monotonically increasing integer version code publish APK/AAB assets to Releases. The settings screen checks published Android release tags; Android installation remains user-controlled. Play Store distribution requires a separate Play Console setup and review.
+
+## Scope
+
+This is an additional Android build, not a rewrite of the React Native app. No native binary or device compatibility is claimed until the CI build and real tablet smoke tests succeed.
