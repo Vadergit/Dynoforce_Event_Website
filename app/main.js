@@ -2827,16 +2827,18 @@ function escapeHtml(value) {
 }
 
 async function downloadPdf() {
-  const previewWindow = window.open("", "_blank");
+  let nativePrint;
+  try {nativePrint=window.DynoAndroid?.printHtml||window.parent.DynoAndroid?.printHtml;}catch{}
+  const previewWindow = nativePrint?null:window.open("", "_blank");
 
-  if (!previewWindow) {
+  if (!nativePrint && !previewWindow) {
     setError("Die PDF-Ansicht konnte nicht geöffnet werden. Bitte Popups für diese Seite erlauben.");
     render();
     return;
   }
 
-  previewWindow.document.write("<!doctype html><title>PDF wird erstellt</title><body style=\"font-family:Arial,sans-serif;padding:24px;color:#171717;\">PDF wird erstellt...</body>");
-  previewWindow.document.close();
+  previewWindow?.document.write("<!doctype html><title>PDF wird erstellt</title><body style=\"font-family:Arial,sans-serif;padding:24px;color:#171717;\">PDF wird erstellt...</body>");
+  previewWindow?.document.close();
 
   try {
     const qrCodeDataUrl = await QRCode.toDataURL(getPublicUrl(), { margin: 0, width: 220 });
@@ -3208,11 +3210,12 @@ async function downloadPdf() {
       </html>
     `;
 
+    if(nativePrint){await nativePrint(html);return;}
     previewWindow.document.open();
     previewWindow.document.write(html);
     previewWindow.document.close();
   } catch (error) {
-    if (!previewWindow.closed) {
+    if (previewWindow && !previewWindow.closed) {
       previewWindow.close();
     }
     setError(`PDF konnte nicht erstellt werden: ${error instanceof Error ? error.message : String(error)}`);
