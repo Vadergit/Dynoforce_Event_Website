@@ -2,6 +2,7 @@ import {
   bindEventGames,
   updateEventGamesForce,
   cleanupEventGames,
+  eventGameMetrics,
 } from "../app/event-games.js";
 
 export const games = {
@@ -75,6 +76,9 @@ export function playGame(root, id, demo, pull, onFinish) {
   record.className = "record";
   result.append(record);
   let personalBest = 0;
+  const impulse = document.createElement("span");
+  result.append(impulse);
+  const showImpulse = () => { impulse.textContent = "Gesamtimpuls: " + eventGameMetrics().value.toFixed(3).replace(".",",") + " kN·s"; };
   const updateRecord = () => {
     personalBest = Math.max(personalBest, parseInt(score.textContent, 10) || 0);
     record.textContent =
@@ -101,6 +105,7 @@ export function playGame(root, id, demo, pull, onFinish) {
       signedForce: kg * (pull ? 1 : -1),
       connected: true,
     });
+    if (running) showImpulse();
     if (!running) {
       const message = find("#eventGameOverlayText").textContent;
       const help = message.includes("unter 2 kg")
@@ -119,7 +124,8 @@ export function playGame(root, id, demo, pull, onFinish) {
   let running = false;
   function sync() {
     const active = overlay.classList.contains("is-hidden");
-    if (running && !active && onFinish?.(parseInt(score.textContent, 10) || 0)) {
+    showImpulse();
+    if (running && !active && onFinish?.(eventGameMetrics())) {
       return;
     }
     running = active;
