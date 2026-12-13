@@ -1299,18 +1299,27 @@ main:has(.prepare) {
   .record-entry-card { gap: 9px; }
 }
 
-/* Keep the game exit visible above the playing field on every viewport. */
+/* The exit shares the side panel instead of reserving a full-width row. */
 .playing {
+  grid-template-areas: "arena nav" "arena controls";
   grid-template-rows: auto 1fr;
   align-content: start;
-  grid-template-columns: min(calc(100% - clamp(292px, 28vw, 450px)), calc((100dvh - 66px) * 1.175)) minmax(0, 1fr);
+  grid-template-columns: min(calc(100% - clamp(292px, 28vw, 450px)), 117.5dvh) minmax(0, 1fr);
+}
+.playing > .arena {
+  grid-area: arena;
+  align-self: center;
+}
+.playing > .controls {
+  grid-area: controls;
 }
 .playing > .game-nav {
-  grid-column: 1 / -1;
+  grid-area: nav;
   flex-direction: row-reverse;
   justify-content: flex-start;
-  padding: 8px clamp(12px, 2vw, 28px);
-  border-bottom: 1px solid #e6e6e0;
+  align-self: start;
+  padding: 6px clamp(12px, 2vw, 28px);
+  border: 0;
   background: #fff;
   position: sticky;
   top: 0;
@@ -1324,11 +1333,6 @@ main:has(.prepare) {
   padding: 8px 16px;
   font-size: clamp(14px, 1.2vw, 18px);
   gap: 8px;
-}
-.playing #expand {
-  margin-right: auto;
-  border: 1px solid #d9d9d4;
-  min-height: 44px;
 }
 .playing .event-game-overlay {
   place-items: center;
@@ -1384,10 +1388,11 @@ main:has(.prepare) {
 @media (orientation: portrait), (max-width: 740px) and (min-height: 580px) {
   .playing {
     grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "nav" "arena" "controls";
     grid-template-rows: auto auto 1fr;
   }
   .playing > .game-nav {
-    grid-column: 1;
+    padding-block: 4px;
   }
 }
 @media (max-height: 500px) and (orientation: landscape) {
