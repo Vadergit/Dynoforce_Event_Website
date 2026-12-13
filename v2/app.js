@@ -1,4 +1,5 @@
 import { eventId, localGames } from "./rankings.js";
+import { gameRankingsMarkup, gameRows, isGameRecord, compareGame, impulseFormat, boardKey } from "./game-rankings.js";
 import QRCode from "qrcode";
 import { games, previews, playGame } from "./games.js";
 import { hands } from "./hands.js";
@@ -29,7 +30,13 @@ const leaderboard = new URL("../#/e/" + eventId, location.href).href;
 const timeouts = { live: 30000, playing: 30000 };
 const resultDuration = 20000;
 let lastForce = 0;
-let freeBest = 0;
+let freeBest = {};
+let gameBoards = {};
+let gameBoardsReady = false;
+async function refreshGameBoards() {
+  try { gameBoards = await (await eventService()).readGameRankings(); gameBoardsReady = true; }
+  catch { gameBoardsReady = false; }
+}
 let releasePageListeners;
 const button = (id, label) =>
   `<button class="primary" id="${id}">${label} ${arrow}</button>`;
@@ -75,7 +82,7 @@ function show(next, html, back) {
 }
 
 function home() {
-  freeBest = 0;
+  freeBest = {};
   dialog.close();
   game = null;
   name = "";
@@ -112,78 +119,46 @@ function home() {
 }
 
 function showRankings() {
-  show(
-    "rankings-page",
-    `<h1>Ranglisten</h1>
+  show("rankings-page", `<h1>Ranglisten</h1>
     <div class="modes ranking-tabs" aria-label="Rangliste auswählen">
-      <button id="all">Alle</button>
-      <button id="view">Kraftreaktor Challenge</button>
-      ${Object.entries(games)
-        .map(([id, [title]]) => `<button id="${id}">${title}</button>`)
-        .join("")}
-    </div><div id="list" aria-live="polite"></div>`,
-    home,
-  );
-  const tabs = $(".ranking-tabs");
-  const list = $("#list");
-  function gameBoard(id) {
-    const board = document.createElement("div");
-    board.className = "board game-ranking";
-    board.innerHTML = `<h2>${games[id][0]}</h2><p>Auf diesem Tablet · Punkte</p>
-      <div class="ranking-columns"><span>Platz</span><span>Name</span><span>Punkte</span></div>
-      <ol class="ranking-rows"></ol>`;
-    const rows = localGames.rows(id);
-    const target = board.querySelector(".ranking-rows");
-    if (rows.length) renderRows(rows, null, String, target);
-    else {
-      const empty = document.createElement("li");
-      empty.className = "ranking-empty";
-      empty.textContent = "Noch keine Einträge.";
-      target.append(empty);
-    }
-    return board;
-  }
-  function forceBoard() {
-    const board = document.createElement("iframe");
-    board.title = "Kraftreaktor Rangliste";
-    board.src = leaderboard;
-    board.onload = () => {
-      try {
-        const doc = board.contentDocument;
-        if (!doc) return;
-        const style = doc.createElement("style");
-        style.textContent = ".public-event-shell .content-inner {max-width:none!important;width:100%} .public-event-shell .content {padding-inline:clamp(8px,1.5vw,24px)!important}";
-        doc.head.append(style);
-        for (const event of ["pointerdown", "scroll", "keydown"])
-          doc.addEventListener(event, activity, true);
-      } catch {
-        // The embedded public page remains usable without optional styling.
-      }
-    };
-    return board;
-  }
+      <button id="all">Alle</button><button id="view">Kraftreaktor Challenge</button>
+      ${Object.entries(games).map(([id,[title]])=>`<button id="${id}">${title}</button>`).join("")}
+    </div><div id="list" aria-live="polite"></div>`,home);
+  const tabs=$(".ranking-tabs"),list=$("#list");
+  let selected="all";
   function openBoard(id) {
-    for (const tab of tabs.children)
-      tab.setAttribute("aria-pressed", tab.id === id);
-    list.replaceChildren();
-    if (id === "all") {
-      const group = document.createElement("div");
-      group.className = "game-rankings-grid";
-      for (const key of Object.keys(games)) group.append(gameBoard(key));
-      list.append(group, forceBoard());
-    } else if (id === "view") {
-      list.append(forceBoard());
-    } else if (Object.hasOwn(games, id)) {
-      list.append(gameBoard(id));
+    selected=id;
+    for(const tab of tabs.children) tab.setAttribute("aria-pressed",tab.id===id);
+    if(id==="all"||id==="view") {
+      list.innerHTML=`<iframe title="Kraftreaktor Ranglisten" src="${leaderboard}"></iframe>`;
+      const board=list.querySelector("iframe");
+      board.onload=()=>{
+        try {
+          const doc=board.contentDocument;
+          if(!doc)return;
+          const style=doc.createElement("style");
+          style.textContent=".public-event-shell .content-inner{max-width:none!important;width:100%}.public-event-shell .content{padding:4px!important}html.mobile-layout .public-event-shell .content{padding:4px!important}"+(id==="view"?".public-game-rankings{display:none!important}":"");
+          doc.head.append(style);
+          for(const event of ["pointerdown","scroll","keydown"])doc.addEventListener(event,activity,true);
+        }catch{}
+      };
+    }else {
+      list.innerHTML=gameBoardsReady?gameRankingsMarkup(gameBoards,id):"<p>Rangliste wird geladen …</p>";
+      void refreshGameBoards().then(()=>{
+        if(!list.isConnected||selected!==id)return;
+        list.innerHTML=gameBoardsReady?gameRankingsMarkup(gameBoards,id):"<p>Rangliste momentan nicht verfügbar.</p>";
+      });
     }
   }
-  for (const tab of tabs.children) tab.onclick = () => openBoard(tab.id);
+  for(const tab of tabs.children)tab.onclick=()=>openBoard(tab.id);
   openBoard("all");
 }
 
 function selectGame() {
-  freeBest = 0;
+  freeBest = {};
+  gender = "";
   name = "";
+  void refreshGameBoards();
   game = null;
   if (demo) force = 0;
   demo = false;
@@ -297,6 +272,7 @@ function choose() {
     "choose",
     `<div class="choice-heading"><h1>Wie möchtest du ${game ? "spielen" : "messen"}?</h1>
     <p>Nimm den DynoGrip aus der Halterung und wähle deine Grifftechnik.</p></div>
+    ${game ? `<fieldset class="game-category"><legend>Kategorie</legend><label><input type="radio" name="game-gender" value="male" ${gender==="male"?"checked":""}> Mann</label><label><input type="radio" name="game-gender" value="female" ${gender==="female"?"checked":""}> Frau</label></fieldset>` : ""}
     <div class="choices">
     ${[true, false]
       .map(
@@ -314,6 +290,11 @@ function choose() {
   );
   $("#pull").onclick = () => start(true);
   $("#push").onclick = () => start(false);
+  if(game){
+    const updateCategory=()=>{ $("#pull").disabled=$("#push").disabled=!gender; };
+    for(const input of main.querySelectorAll("[name=game-gender]"))input.onchange=()=>{gender=input.value;updateCategory();};
+    updateCategory();
+  }
 }
 function start(out) {
   pull = out;
@@ -342,13 +323,12 @@ function begin() {
     ${demo ? '<label class="sim">Demo · Kraftregler<input type="range" min="0" step=".1" value="0"></label>' : ""}`,
     );
     $("#leave").onclick = selectGame;
-    engine = playGame($(".playing"), game, demo, pull, (value) => {
-      if (!demo && value > freeBest) {
-        freeBest = value;
-        if (localGames.isRecord(game, value)) {
-          freeRecord(value);
-          return true;
-        }
+    engine = playGame($(".playing"), game, demo, pull, (row) => {
+      const mode=pull?"pull":"push", key=boardKey(game,mode,gender);
+      if (!demo && gameBoardsReady && isGameRecord(gameBoards,game,mode,gender,row) && (!freeBest[key] || compareGame(row,freeBest[key])<0)) {
+        freeBest[key]=row;
+        freeRecord(row.value,row.points);
+        return true;
       }
       return false;
     });
@@ -442,12 +422,12 @@ function renderRows(visible, own, format, target = $("#leaders")) {
   }
 }
 
-function freeRecord(value) {
+function freeRecord(value, points) {
   show(
     "record-entry",
     `<div class="record-entry-card">
       <div class="record-heading"><span class="record-emblem" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 3h8v6a4 4 0 0 1-8 0V3ZM8 5H4v2a4 4 0 0 0 4 4m8-6h4v2a4 4 0 0 1-4 4m-4 2v5m-5 3h10m-8-3h6v3"/></svg></span>
-      <div><h1>Neuer Rekord!</h1><p>${games[game][0]} · ${value} ${value === 1 ? "Punkt" : "Punkte"}</p></div></div>
+      <div><h1>Neuer Rekord!</h1><p>${games[game][0]} · ${impulseFormat(value)} · ${points} Punkte</p></div></div>
       <p>Möchtest du deinen Rekord in die Rangliste eintragen?</p>
       <form>
         <label for="record-name">Dein Vorname oder Spitzname</label>
@@ -456,7 +436,7 @@ function freeRecord(value) {
         <button type="button" id="skip-record">Anonym weiterspielen</button>
         <button type="button" id="leave">Spiel beenden</button>
       </form>
-      <small>Dein Name und dein Punktestand bleiben auf diesem Tablet gespeichert. Ohne Eintrag wird nichts gespeichert.</small>
+      <small>Dein Name, deine Kategorie, der Gesamtimpuls und die Punkte werden öffentlich in der Event-Rangliste und im PDF angezeigt. Ohne Eintrag wird nichts gespeichert.</small>
     </div>`,
   );
   const form = $(".record-entry form");
@@ -518,8 +498,8 @@ function freeRecord(value) {
   form.onsubmit = (event) => {
     event.preventDefault();
     const entryName = input.value.trim();
-    if (entryName && !demo && localGames.isRecord(game, value)) {
-      result(value, entryName);
+    if (entryName && !demo && isGameRecord(gameBoards,game,pull?"pull":"push",gender,{value,points})) {
+      result(value, entryName, points);
     } else if (entryName) {
       // Another tab may have recorded an equal or better score meanwhile.
       save.disabled = true;
@@ -530,11 +510,11 @@ function freeRecord(value) {
   $("#leave").onclick=selectGame;
 }
 
-function result(value, entryName = name) {
-  const newRecord = game && !demo && localGames.isRecord(game, value);
+function result(value, entryName = name, points = 0) {
+  const newRecord = game && !demo && isGameRecord(gameBoards,game,pull?"pull":"push",gender,{value,points});
   const mode = pull ? "pull" : "push";
   const category = gender === "male" ? "Mann" : "Frau";
-  const format = game ? (n) => String(n) : kg;
+  const format = game ? impulseFormat : kg;
   show(
     "result",
     `
@@ -542,13 +522,13 @@ function result(value, entryName = name) {
       <div class="personal">
         <h2 id="who"></h2>
         ${newRecord ? '<p class="new-record-label" role="status">Neuer Rekord!</p>' : ""}
-        <p>${game ? games[game][0] + " · Punkte" : direction() + " · " + category}</p>
-        <strong class="score">${format(value)}</strong>
+        <p>${game ? games[game][0] + " · " + direction() + " · " + category : direction() + " · " + category}</p>
+        <strong class="score">${format(value)}</strong>${game?`<p>${points} Punkte</p>`:""}
         <b id="rank">Platzierung wird ermittelt …</b>
-        <small id="saved">${demo ? "Demo · ohne Eintrag" : game ? "Auf diesem Tablet" : publish ? "Wird gespeichert …" : "Ohne öffentlichen Eintrag"}</small>
+        <small id="saved">${demo ? "Demo · ohne Eintrag" : game ? "Wird gespeichert …" : publish ? "Wird gespeichert …" : "Ohne öffentlichen Eintrag"}</small>
       </div>
       <div class="board"><h2>${game ? "Rangliste" : "Kraftreaktor Challenge"}</h2>
-        <p>${game ? games[game][0] + " · Punkte" : direction() + " · " + category} · Bestwerte</p>
+        <p>${game ? games[game][0] + " · " + direction() + " · " + category : direction() + " · " + category} · Bestwerte</p>
         <ol id="leaders"></ol>
       </div>
     </div>
@@ -568,9 +548,13 @@ function result(value, entryName = name) {
     if (seconds <= 0) return game ? selectGame() : home();
     $("#seconds").textContent = seconds;
   }, 200);
-  const request = { name: entryName, value, gender, mode, publish, demo, game };
+  const request = { name: entryName, value, points, gender, mode, publish, demo, game };
   const score = game
-    ? Promise.resolve(localGames.record(request))
+    ? eventService().then(service=>service.saveGameRecord(request)).then(boards=>{
+        gameBoards=boards;gameBoardsReady=true;
+        const rows=gameRows(boards,request.game,request.mode,request.gender);
+        return {rows,own:rows[0],status:"In der öffentlichen Spielrangliste gespeichert"};
+      })
     : eventService().then((service) => service.measurement(request));
   score
     .then(({ rows, own, status }) => {
@@ -587,7 +571,7 @@ function result(value, entryName = name) {
       if (!panel.isConnected) return;
       $("#rank").textContent = "Rangliste nicht verfügbar";
       $("#saved").textContent =
-        request.demo || !request.publish
+        request.demo || (!request.game && !request.publish)
           ? "Kein Eintrag. Prüfe die Verbindung."
           : "Speicherung nicht bestätigt. Bitte prüfe die Verbindung.";
     });
