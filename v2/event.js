@@ -6,7 +6,6 @@ import {
   query,
   onSnapshot,
   getDocsFromServer,
-  getDocFromServer,
   runTransaction,
   serverTimestamp,
   increment,
@@ -45,7 +44,7 @@ function watchEvent() {
   stopEvent=onSnapshot(eventRef,{includeMetadataChanges:true},snapshot=>{
     if(!snapshot.exists()){
       if(!snapshot.metadata.fromCache) {
-        currentEvent=undefined;
+        currentEvent=undefined;eventServerConfirmed=false;emitStatus();
         notify(eventWaiters,undefined,Error("Event nicht verfügbar"));
       }
       return;
@@ -280,6 +279,9 @@ async function enqueue(request){
   await auth.authStateReady();
   const uid=auth.currentUser?.uid;
   if(!allowed(currentEvent,uid))throw Error("Veranstalter-Anmeldung oder aktives Event fehlt");
+  if(request.demo||(!request.game&&!request.publish))throw Error("Kein öffentlicher Eintrag");
+  if(!request.name?.trim()||!Number.isFinite(request.value)||request.value<=0)throw Error("Ungültiges Resultat");
+  if(request.game&&!isGameRecord(localGameBoards(),request.game,request.mode,request.gender,request))throw Error("Kein neuer Kategorienrekord");
   outbox.add(request,uid,dayKey(),crypto.randomUUID());
   emitGames();emitStatus();
   void flushQueue();
