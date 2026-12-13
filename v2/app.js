@@ -35,6 +35,31 @@ let gameBoards = {};
 let gameBoardsReady = false;
 let rankingWarmup, rankingRefresh;
 let onGameBoardsChanged;
+let syncStatus={online:navigator.onLine!==false,confirmed:false,pending:0};
+let syncService;
+function paintSyncStatus(status=syncStatus){
+  syncStatus=status;
+  const el=$("#sync-status");
+  if(!el)return;
+  const offline=!status.online||!status.confirmed;
+  el.hidden=!offline&&!status.pending&&!status.error&&!status.superseded;
+  el.classList.toggle("offline",offline||!!status.error);
+  let message=!status.online?"Offline · Rangliste möglicherweise nicht aktuell":!status.confirmed?"Keine bestätigte Serververbindung · Rangliste möglicherweise nicht aktuell":status.flushing?"Synchronisierung läuft …":status.pending?"Synchronisierung ausstehend":"Online";
+  if(status.pending)message+=" · "+status.pending+" lokal gespeicherte Resultate warten auf Synchronisierung";
+  if(status.error)message+=" · Synchronisierung nicht möglich, Resultate bleiben lokal gespeichert";
+  if(status.superseded)message+=" · "+status.superseded+" vorläufige Spielrekorde inzwischen übertroffen";
+  el.textContent=message;
+  paintPendingResults();
+}
+function paintPendingResults(){
+  const el=$("#pending-results");if(!el)return;
+  const rows=syncService?.pendingResults()||[];
+  el.hidden=!rows.length;
+  el.replaceChildren();
+  if(!rows.length)return;
+  const h=document.createElement("h2");h.textContent="Lokal gespeicherte Resultate · noch nicht synchronisiert";el.append(h);
+  for(const row of rows){const p=document.createElement("p");p.textContent=[row.name,row.game?games[row.game][0]:"Kraftmessung",row.mode==="pull"?"Ziehen":"Drücken",row.gender==="male"?"Mann":"Frau",row.game?impulseFormat(row.value)+" · "+row.points+" Punkte":kg(row.value)].join(" · ");el.append(p);}
+}
 function updateGameBoards(boards) {
   const changed = !gameBoardsReady || JSON.stringify(boards) !== JSON.stringify(gameBoards);
   gameBoards = boards;
@@ -43,7 +68,9 @@ function updateGameBoards(boards) {
 }
 function warmRankingCache() {
   if (!rankingWarmup) rankingWarmup = eventService().then(service=>{
+    syncService=service;
     service.subscribeGameRankings(updateGameBoards);
+    service.subscribeSyncStatus(paintSyncStatus);
     service.warmRankings();
     return service;
   }).catch(error=>{rankingWarmup=null;throw error;});
@@ -140,7 +167,8 @@ function showRankings() {
     <div class="modes ranking-tabs" aria-label="Rangliste auswählen">
       <button id="view">Kraftreaktor Challenge</button>
       ${Object.entries(games).map(([id,[title]])=>`<button id="${id}">${title}</button>`).join("")}
-    </div><div id="list" aria-live="polite"></div>`,home);
+    </div><div id="pending-results" hidden></div><div id="list" aria-live="polite"></div>`,home);
+  paintPendingResults();
   const tabs=$(".ranking-tabs"),list=$("#list");
   let selected="view";
   let board;
@@ -265,7 +293,7 @@ function prepare() {
       checking = false;
       publish = ok;
       $("#notice").textContent = ok
-        ? "Dein Name, deine Kategorie und dein bester Messwert werden online gespeichert und öffentlich angezeigt."
+        ? "Dein Name, deine Kategorie und dein bester Messwert werden lokal gespeichert und bei bestehender Internetverbindung öffentlich synchronisiert."
         : "Nur Vergleich · Die Anmeldung des Veranstalters fehlt oder das Event ist nicht verfügbar. Deine Messung wird nicht veröffentlicht.";
       validate();
     });
@@ -478,7 +506,7 @@ function freeRecord(value, points) {
         <button type="button" id="skip-record">Anonym weiterspielen</button>
         <button type="button" id="leave">Spiel beenden</button>
       </form>
-      <small>Dein Name, deine Kategorie, der Gesamtimpuls und die Punkte werden öffentlich in der Event-Rangliste und im PDF angezeigt. Ohne Eintrag wird nichts gespeichert.</small>
+      <small>Dein Name, deine Kategorie, der Gesamtimpuls und die Punkte werden lokal gespeichert und bei Internetverbindung öffentlich in der Event-Rangliste und im PDF angezeigt. Ohne Eintrag wird nichts gespeichert.</small>
     </div>`,
   );
   const form = $(".record-entry form");
@@ -595,7 +623,9 @@ function result(value, entryName = name, points = 0) {
     ? eventService().then(service=>service.saveGameRecord(request)).then(boards=>{
         updateGameBoards(boards);
         const rows=gameRows(boards,request.game,request.mode,request.gender);
-        return {rows,own:rows[0],status:"In der öffentlichen Spielrangliste gespeichert"};
+        const own=rows.find(r=>r.name===request.name&&r.value===request.value&&r.points===request.points)||rows.find(r=>r.name===request.name);
+        if(!own)return {rows,own:{rank:"–",value:request.value},status:"Lokal vorgemerkt · Rekord wird geprüft"};
+        return {rows,own,status:"Lokal gespeichert · Synchronisierung ausstehend"};
       })
     : eventService().then((service) => service.measurement(request));
   score
@@ -606,7 +636,7 @@ function result(value, entryName = name, points = 0) {
         (own.value > value ? " · Bestwert " + format(own.value) : "");
       $("#saved").textContent = status;
       const visible = rows.slice(0, 5);
-      if (!visible.includes(own)) visible[4] = own;
+      if (!visible.includes(own) && own.name) visible[Math.min(4,visible.length)] = own;
       renderRows(visible,own,format,$("#leaders"),!!request.game);
     })
     .catch(() => {
@@ -708,4 +738,7 @@ $("#full").onclick = () =>
     ? document.exitFullscreen()
     : document.documentElement.requestFullscreen();
 home();
+paintSyncStatus();
+window.addEventListener("offline",()=>paintSyncStatus({...syncStatus,online:false,confirmed:false}));
+window.addEventListener("online",()=>paintSyncStatus({...syncStatus,online:true,confirmed:false}));
 void refreshGameBoards();
