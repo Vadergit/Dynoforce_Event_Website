@@ -6,7 +6,7 @@ on:
     paths: ['v2/**','app/**','public/**','android-shell/**','package*.json','.github/workflows/android-event.yml']
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -42,9 +42,34 @@ jobs:
           npx cap sync android
       - name: Build APK
         working-directory: android-shell/android
-        run: ./gradlew assembleDebug --no-daemon
+        env:
+          EVENT_ANDROID_KEYSTORE_BASE64: ${{ secrets.EVENT_ANDROID_KEYSTORE_BASE64 }}
+          EVENT_ANDROID_STORE_PASSWORD: ${{ secrets.EVENT_ANDROID_STORE_PASSWORD }}
+          EVENT_ANDROID_KEY_ALIAS: ${{ secrets.EVENT_ANDROID_KEY_ALIAS }}
+          EVENT_ANDROID_KEY_PASSWORD: ${{ secrets.EVENT_ANDROID_KEY_PASSWORD }}
+        shell: bash
+        run: |
+          if [[ -n "$EVENT_ANDROID_KEYSTORE_BASE64" ]]; then
+            export EVENT_ANDROID_KEYSTORE="$RUNNER_TEMP/event-signing.jks"
+            trap 'rm -f "$EVENT_ANDROID_KEYSTORE"' EXIT
+            printf '%s' "$EVENT_ANDROID_KEYSTORE_BASE64" | base64 -d > "$EVENT_ANDROID_KEYSTORE"
+            ./gradlew assembleRelease bundleRelease --no-daemon
+            mkdir -p "$GITHUB_WORKSPACE/android-shell/output"
+            cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/android-shell/output/DynoForce-Event.apk"
+            cp app/build/outputs/bundle/release/app-release.aab "$GITHUB_WORKSPACE/android-shell/output/DynoForce-Event.aab"
+          else
+            if [[ "$GITHUB_REF_TYPE" == tag ]]; then echo "Signing secrets required for tagged release"; exit 1; fi
+            ./gradlew assembleDebug --no-daemon
+            mkdir -p "$GITHUB_WORKSPACE/android-shell/output"
+            cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/android-shell/output/DynoForce-Event-debug.apk"
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: DynoForce-Event-Android-${{ env.ANDROID_VERSION_CODE }}
-          path: android-shell/android/app/build/outputs/apk/debug/app-debug.apk
+          path: android-shell/output/*
           if-no-files-found: error
+      - name: Publish signed Android release
+        if: startsWith(github.ref, 'refs/tags/android-v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" android-shell/output/DynoForce-Event.apk android-shell/output/DynoForce-Event.aab --title "DynoForce Event Android $GITHUB_REF_NAME" --generate-notes
