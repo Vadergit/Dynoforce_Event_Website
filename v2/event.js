@@ -14,7 +14,7 @@ import { eventId, dayKey, keyOf, standings, bestUpdate } from "./rankings.js";
 
 import { addGameRecord, isGameRecord, gameRows } from "./game-rankings.js";
 import { createOutbox } from "./outbox.js";
-import { onAuthStateChanged } from "firebase/auth";
+import { onAuthStateChanged, signInWithEmailAndPassword, signOut } from "firebase/auth";
 
 const eventRef = doc(db, "events", eventId);
 const results = collection(db, "results");
@@ -304,4 +304,17 @@ export async function measurement(request){
 export async function saveGameRecord(request){
   await enqueue(request);
   return localGameBoards();
+}
+
+export async function androidLogin(email,password) {
+  await signInWithEmailAndPassword(auth,email,password);
+  return authorized();
+}
+export async function androidAccount() {
+  await auth.authStateReady();
+  return {email:auth.currentUser?.email||"",allowed:await authorized()};
+}
+export async function androidLogout() {
+  if(ownedQueue().length)throw Error("Bitte zuerst alle Resultate synchronisieren.");
+  await signOut(auth);
 }
