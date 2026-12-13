@@ -1,13 +1,22 @@
+import { eventId, localGames } from "./rankings.js";
 import QRCode from "qrcode";
 import { games, previews, playGame } from "./games.js";
 import { hands } from "./hands.js";
 import { arrow, artwork } from "./art.js";
 import { connect } from "./grip.js";
 
+const eventService = () => import("./event.js");
+const privacyUrl = new URL("../#/privacy/" + eventId, location.href).href;
+let ranked = false,
+  gender = "",
+  publish = false,
+  pending = false,
+  resultClock;
+
 const $ = (selector) => document.querySelector(selector);
 const main = $("main");
 const dialog = $("dialog");
-let engine, page, game, pull, name, warm, attempts, demo, disconnect;
+let engine, page, game, pull, name, warm, demo, disconnect;
 let force = 0,
   idle,
   frame,
@@ -17,14 +26,15 @@ const direction = () => (pull ? "Ziehen" : "Drücken");
 const action = () =>
   pull ? "Zieh die Hände auseinander." : "Drück die Hände zusammen.";
 const kg = (value) => value.toFixed(1).replace(".", ",") + " kg";
-const leaderboard = new URL("../#/e/event-1793444727395", location.href).href;
-const timeouts = { result: 15000, live: 30000, playing: 30000, pause: 45000 };
+const leaderboard = new URL("../#/e/" + eventId, location.href).href;
+const timeouts = { live: 30000, playing: 30000 };
 let lastForce = 0;
 const button = (id, label) =>
   `<button class="primary" id="${id}">${label} ${arrow}</button>`;
 
 function activity() {
   clearTimeout(idle);
+  if (page === "result") return;
   if (page !== "home" || dialog.open)
     idle = setTimeout(home, timeouts[page] ?? 45000);
 }
@@ -32,6 +42,8 @@ for (const event of ["pointerdown", "input", "keydown"])
   document.addEventListener(event, activity);
 
 function show(next, html, back) {
+  clearInterval(resultClock);
+  pending = false;
   engine?.stop();
   engine = null;
   lastForce = 0;
@@ -39,11 +51,13 @@ function show(next, html, back) {
   cancelAnimationFrame(frame);
   sample = null;
   page = next;
-  $("#connect").disabled = ["count", "live", "playing"].includes(page);
+  $("#connect").disabled = ["count", "live", "playing", "result"].includes(
+    page,
+  );
   main.innerHTML = `${back ? '<button id="back">' + arrow + "Zurück</button>" : ""}
     <section class="${next}">${html}</section>`;
   if (back) $("#back").onclick = back;
-  if (["count", "live", "pause"].includes(page)) {
+  if (["count", "live"].includes(page)) {
     const cancel = document.createElement("button");
     cancel.id = "cancel";
     cancel.textContent = "Messung abbrechen";
@@ -61,7 +75,9 @@ function home() {
   name = "";
   if (demo) force = 0;
   warm = demo = false;
-  attempts = [];
+  gender = "";
+  ranked = publish = false;
+  localGames.clearExpired();
   show(
     "home",
     `<h1>Was möchtest du tun?</h1>
@@ -110,11 +126,16 @@ function home() {
 }
 
 function selectGame() {
+  name = "";
+  game = null;
+  if (demo) force = 0;
+  demo = false;
+  ranked = false;
   show(
     "games",
-    `<h1>Was möchtest du spielen?</h1><div class="game-list">${Object.entries(
-      games,
-    )
+    `<h1>Was möchtest du spielen?</h1>
+    <div class="modes"><button id="free" aria-pressed="true">Freies Spiel</button><button id="ranked" aria-pressed="false">Mit Rangliste</button></div>
+    <div class="game-list">${Object.entries(games)
       .map(
         ([id, [title, subtitle]]) =>
           `<button class="card" id="${id}"><canvas></canvas><span><strong>${title}</strong>${subtitle}</span></button>`,
@@ -123,37 +144,105 @@ function selectGame() {
     home,
   );
   engine = previews();
+  for (const id of ["free", "ranked"])
+    $("#" + id).onclick = () => {
+      ranked = id === "ranked";
+      $("#free").setAttribute("aria-pressed", !ranked);
+      $("#ranked").setAttribute("aria-pressed", ranked);
+    };
   for (const id of Object.keys(games))
     $("#" + id).onclick = () => {
       game = id;
-      choose();
+      if (ranked) prepare();
+      else choose();
     };
 }
 
 function prepare() {
+  publish = false;
   show(
     "prepare",
-    `<h1>Wer ist dran?</h1>
-    <form><label for="name">Dein Vorname oder Spitzname</label>
-    <input id="name" placeholder="Name eingeben" maxlength="22" autocomplete="off" required>
-    <label class="check"><input type="checkbox" required>Ich bin aufgewärmt.</label>
-    ${button("next", "Weiter")}</form>`,
-    home,
+    `<h1>${game ? games[game][0] : "Kraft messen"}</h1>
+  <form>
+    <label for="name">Dein Vorname oder Spitzname</label>
+    <input id="name" placeholder="Name eingeben" maxlength="22" autocomplete="off" enterkeyhint="done" required>
+    ${
+      game
+        ? ""
+        : `<fieldset><legend>Kategorie für die Rangliste</legend>
+    <label><input type="radio" name="gender" value="female" required>Frau</label>
+    <label><input type="radio" name="gender" value="male" required>Mann</label></fieldset>
+    <label class="check"><input type="checkbox" required>Ich bin aufgewärmt.</label>`
+    }
+    ${button("next", "Weiter")}
+    <aside class="notice"><div><span id="notice">${game ? "Dein Name und dein bester Punktestand sind heute auf diesem Tablet sichtbar. Spiele werden nicht online veröffentlicht." : "Event-Anmeldung wird geprüft …"}</span>
+    <a id="privacy" href="${privacyUrl}">Datenschutz beim Event</a></div><canvas aria-label="QR-Code zum Datenschutz"></canvas></aside>
+  </form>`,
+    game ? selectGame : home,
   );
-  const input = $("#name"),
-    check = $(".check input");
+  const form = $("form"),
+    input = $("#name");
+  QRCode.toCanvas($(".notice canvas"), privacyUrl, { scale: 4, margin: 3 });
+  $("#privacy").onclick = (e) => {
+    e.preventDefault();
+    show(
+      "standings",
+      `<iframe title="Datenschutzhinweise" src="${privacyUrl}"></iframe>`,
+      prepare,
+    );
+    $("iframe").onload = (e) =>
+      e.target.contentDocument?.addEventListener("scroll", activity, true);
+  };
+  let checking = !game;
+  input.value = name;
+  if (!game) {
+    if (gender) form.elements.gender.value = gender;
+    $(".check input").checked = warm;
+    const ready = eventService()
+      .then((service) => service.authorized())
+      .catch(() => false);
+    Promise.race([
+      ready,
+      new Promise((resolve) => setTimeout(() => resolve(false), 4000)),
+    ]).then((ok) => {
+      if (!form.isConnected) return;
+      checking = false;
+      publish = ok;
+      $("#notice").textContent = ok
+        ? "Dein Name, deine Kategorie und dein bester Messwert werden online gespeichert und öffentlich angezeigt."
+        : "Nur Vergleich · Die Anmeldung des Veranstalters fehlt oder das Event ist nicht verfügbar. Deine Messung wird nicht veröffentlicht.";
+      validate();
+    });
+  }
   function validate() {
     name = input.value;
-    warm = check.checked;
-    $("#next").disabled = !name.trim() || !warm;
+    if (!game) {
+      gender = form.elements.gender.value;
+      warm = $(".check input").checked;
+    }
+    $("#next").disabled =
+      checking || !name.trim() || (!game && (!warm || !gender));
   }
-  input.value = name;
-  check.checked = warm;
-  $("form").oninput = validate;
+  input.onfocus = () => {
+    const viewport = window.visualViewport;
+    const reveal = () => {
+      if (document.activeElement !== input) return;
+      const box = input.getBoundingClientRect();
+      if (box.bottom > (viewport?.height || innerHeight) - 14)
+        input.scrollIntoView({ block: "start" });
+    };
+    viewport?.addEventListener("resize", reveal);
+    input.onblur = () => viewport?.removeEventListener("resize", reveal);
+    setTimeout(reveal, 300);
+  };
+  form.oninput = validate;
   validate();
-  $("form").onsubmit = (e) => {
+  form.onsubmit = (e) => {
     e.preventDefault();
-    choose();
+    if (!$("#next").disabled) {
+      name = name.trim();
+      choose();
+    }
   };
 }
 
@@ -169,68 +258,41 @@ function choose() {
       ${out ? "Hände auseinander" : "Hände zusammen"}</button>`,
       )
       .join("")}</div>`,
-    game ? selectGame : prepare,
+    game && !ranked ? selectGame : prepare,
   );
-  $("#pull").onclick = () => {
-    pull = true;
-    guide();
-  };
-  $("#push").onclick = () => {
-    pull = false;
-    guide();
-  };
+  $("#pull").onclick = () => start(true);
+  $("#push").onclick = () => start(false);
 }
-
-function guide() {
-  attempts = [];
-  if (demo) force = 0;
-  demo = false;
-  show(
-    "guide",
-    `<h1>So geht’s</h1>
-    <div class="lesson">
-      ${hands(pull)}
-      <div class="copy"><h2>${direction()}</h2>
-      <p>${pull ? "Hake die Finger beider Hände oben in die inneren Mulden." : "Lege die Handflächen aussen an die schrägen Seiten."}</p>
-      <p><b>${action()}</b></p>
-      <p>${game ? games[game][2] : "Du hast drei Versuche. Dein bester zählt."}</p>
-      ${game ? '<label class="check"><input type="checkbox" id="warm">Ich bin aufgewärmt.</label>' : ""}
-      ${button("start", disconnect ? (game ? "Spiel starten" : "Messung starten") : "Bluetooth verbinden")}
-      ${disconnect ? "" : '<button id="demo">Ohne Griff ausprobieren</button>'}</div>
-    </div>`,
-    choose,
-  );
-  if (game) {
-    const check = $("#warm");
-    check.checked = warm;
-    const update = () => {
-      warm = check.checked;
-      $("#start").disabled = !!disconnect && !warm;
-      if ($("#demo")) $("#demo").disabled = !warm;
-    };
-    check.onchange = update;
-    update();
+function start(out) {
+  pull = out;
+  if (disconnect || demo) begin();
+  else {
+    if (page === "result") choose();
+    pending = true;
+    connection();
   }
-  $("#start").onclick = () => (disconnect ? begin() : connection());
-  if ($("#demo"))
-    $("#demo").onclick = () => {
-      demo = true;
-      begin();
-    };
 }
+$("#demo").onclick = () => {
+  dialog.close();
+  demo = true;
+  begin();
+};
+dialog.oncancel = () => {
+  pending = false;
+};
 
 function begin() {
   if (demo) force = 0;
   if (game) {
     show(
       "playing",
-      `<div class="arena"></div><div class="controls"><div class="game-nav"><button id="leave">Spiel beenden</button><button id="expand" aria-label="Vollbild umschalten">${$("#full").innerHTML}</button></div><h2>${games[game][0]}</h2><p class="gameHint"></p></div>
-    ${demo ? '<label class="sim">Demo · Kraft mit dem Regler steuern<input type="range" min="0" step=".1" value="0"></label>' : ""}`,
+      `<div class="arena"></div><div class="controls"><div class="game-nav"><button id="leave">Spiel beenden</button><button id="expand" aria-label="Vollbild umschalten">${$("#full").innerHTML}</button></div><div class="game-title"><small>${ranked ? "Ranglistenspiel" : "Freies Spiel"} · ${direction()}</small><h2>${games[game][0]}</h2><p class="gameHint"></p></div></div>
+    ${demo ? '<label class="sim">Demo · Kraftregler<input type="range" min="0" step=".1" value="0"></label>' : ""}`,
     );
-    $("#leave").onclick = home;
+    $("#leave").onclick = selectGame;
     $("#expand").hidden = !document.fullscreenEnabled;
     $("#expand").onclick = $("#full").onclick;
-    engine = playGame($(".playing"), game, demo, pull);
+    engine = playGame($(".playing"), game, demo, pull, ranked ? result : null);
     sample = engine.update;
     sample(force * (pull ? 1 : -1));
     return;
@@ -238,7 +300,7 @@ function begin() {
   let n = 3;
   show(
     "count",
-    `<h2>Versuch ${attempts.length + 1} von 3</h2>
+    `<h2>${direction()} · Maximalkraft</h2>
     <strong id="number">3</strong><p>Halte den Griff noch locker.</p>`,
   );
   function tick() {
@@ -292,15 +354,13 @@ function live() {
     $("output").textContent = kg(Math.max(0, value));
     $("#marker").style.left = $("#bar").style.width = percent + "%";
     let hint = action();
-    status.textContent =
-      "Versuch " + (attempts.length + 1) + " von 3 · Bestwert " + kg(peak);
+    status.textContent = "Dein höchster Wert · " + kg(peak);
     if (peak) {
       hint = "Zum Beenden locker lassen.";
       if (Math.abs(value) < 2) {
         released ??= now;
         if (now - released >= 600) {
-          attempts.push(peak);
-          return attempts.length === 3 ? result() : pause();
+          return result(Number(peak.toFixed(1)));
         }
       } else released = null;
     } else if (demo) hint = "Schiebe den Regler und lass ihn los.";
@@ -310,34 +370,79 @@ function live() {
   frame = requestAnimationFrame(update);
 }
 
-function pause() {
-  show(
-    "pause",
-    `<h2>Versuch ${attempts.length} von 3</h2><strong class="score">${kg(attempts.at(-1))}</strong>
-    <p>Mach eine kurze Pause.</p>${button("again", "Nächster Versuch")}`,
-  );
-  $("#again").onclick = begin;
-}
-
-function result() {
+function result(value) {
+  const mode = pull ? "pull" : "push";
+  const category = gender === "male" ? "Mann" : "Frau";
+  const format = game ? (n) => String(n) : kg;
   show(
     "result",
-    `<h1>Geschafft, <span id="who"></span>!</h1>
-    <p>${demo ? "Demo · " : ""}Dein bester Versuch · ${direction()}</p>
-    <strong class="score">${kg(Math.max(...attempts))}</strong>
-    <p>${attempts.map(kg).join(" · ")}</p>
-    <div class="actions"><button id="again">Noch einmal</button>${button("done", "Fertig")}</div>`,
+    `
+    <div class="summary">
+      <div class="personal">
+        <h2 id="who"></h2>
+        <p>${game ? games[game][0] + " · Punkte" : direction() + " · " + category}</p>
+        <strong class="score">${format(value)}</strong>
+        <b id="rank">Platzierung wird ermittelt …</b>
+        <small id="saved">${demo ? "Demo · ohne Eintrag" : game ? "Auf diesem Tablet" : publish ? "Wird gespeichert …" : "Ohne öffentlichen Eintrag"}</small>
+      </div>
+      <div class="board"><h2>${game ? "Tagesrangliste" : "Kraftreaktor Challenge"}</h2>
+        <p>${game ? games[game][0] + " · Punkte" : direction() + " · " + category} · Bestwerte</p>
+        <ol id="leaders"></ol>
+      </div>
+    </div>
+    <div class="actions">${button("again", game ? "Noch mal spielen" : "Noch mal testen")}
+      <button id="change">${pull ? "Zum Drücken" : "Zum Ziehen"}</button>
+      <button id="done">${game ? "Spielübersicht" : "Fertig"} (<span id="seconds">15</span>)</button>
+    </div>`,
   );
-  $("#who").textContent = name.trim();
-  $("#done").onclick = home;
-  $("#again").onclick = () => {
-    attempts = [];
-    begin();
-  };
+  const panel = $(".result");
+  $("#who").textContent = name;
+  $("#done").onclick = game ? selectGame : home;
+  $("#again").onclick = () => start(pull);
+  $("#change").onclick = () => start(!pull);
+  const expires = Date.now() + 15000;
+  resultClock = setInterval(() => {
+    const seconds = Math.ceil((expires - Date.now()) / 1000);
+    if (seconds <= 0) return game ? selectGame() : home();
+    $("#seconds").textContent = seconds;
+  }, 200);
+  const request = { name, value, gender, mode, publish, demo, game };
+  const score = game
+    ? Promise.resolve(localGames.record(request))
+    : eventService().then((service) => service.measurement(request));
+  score
+    .then(({ rows, own, status }) => {
+      if (!panel.isConnected) return;
+      $("#rank").textContent =
+        `Platz ${own.rank} von ${rows.length}` +
+        (own.value > value ? " · Bestwert " + format(own.value) : "");
+      $("#saved").textContent = status;
+      const visible = rows.slice(0, 5);
+      if (!visible.includes(own)) visible[4] = own;
+      for (const row of visible) {
+        const item = document.createElement("li");
+        if (row === own) item.className = "mine";
+        for (const text of [row.rank + ".", row.name, format(row.value)]) {
+          const cell = document.createElement("span");
+          cell.textContent = text;
+          item.append(cell);
+        }
+        $("#leaders").append(item);
+      }
+    })
+    .catch(() => {
+      if (!panel.isConnected) return;
+      $("#rank").textContent = "Rangliste nicht verfügbar";
+      $("#saved").textContent =
+        request.demo || !request.publish
+          ? "Kein Eintrag. Prüfe die Verbindung."
+          : "Speicherung nicht bestätigt. Bitte prüfe die Verbindung.";
+    });
 }
 
 function connection(message) {
   const supported = !!navigator.bluetooth;
+  $("#demo").hidden = !pending || !!disconnect;
   $("#powerHelp").hidden = !!disconnect || !supported;
   $("#message").textContent =
     message ||
@@ -354,17 +459,12 @@ function connection(message) {
 function setConnected(stop) {
   disconnect = stop;
   force = 0;
+  if (stop) demo = false;
   $("#connect span").textContent = stop ? "Verbunden" : "Bluetooth verbinden";
   $("#connect").classList.toggle("connected", !!stop);
-  if (
-    page === "guide" ||
-    page === "count" ||
-    page === "playing" ||
-    page === "live" ||
-    page === "pause" ||
-    page === "result"
-  )
-    guide();
+  if (stop && pending && page === "choose") begin();
+  else if (!stop && ["count", "live", "playing"].includes(page) && !demo)
+    choose();
 }
 $("#pair").onclick = async () => {
   if (disconnect) {
@@ -396,7 +496,7 @@ $("#pair").onclick = async () => {
       () => {
         const lost = !!disconnect;
         setConnected(null);
-        if (lost)
+        if (lost && page !== "result")
           connection(
             "Die Verbindung wurde getrennt. Verbinde den Griff erneut.",
           );
@@ -419,7 +519,10 @@ $("#pair").onclick = async () => {
   }
 };
 $("#connect").onclick = () => connection();
-$("#close").onclick = () => dialog.close();
+$("#close").onclick = () => {
+  pending = false;
+  dialog.close();
+};
 $("#home").onclick = home;
 $("#full").hidden = !document.fullscreenEnabled;
 $("#full").onclick = () =>

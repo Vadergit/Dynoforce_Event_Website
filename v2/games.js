@@ -56,7 +56,7 @@ export function previews() {
     },
   };
 }
-export function playGame(root, id, demo, pull) {
+export function playGame(root, id, demo, pull, onFinish) {
   const arena = root.querySelector(".arena");
   mount(arena, id, root);
   const find = (selector) => arena.querySelector(selector);
@@ -64,7 +64,25 @@ export function playGame(root, id, demo, pull) {
   const meter = find(".event-game-live-force");
   const result = find(".event-game-result");
   const details = root.querySelector(".controls");
-  details.append(result, meter, presets);
+  const panel = document.createElement("div");
+  panel.className = "force-panel";
+  const cue = document.createElement("p");
+  cue.className = "cue";
+  panel.append(meter, cue, presets);
+  details.append(result, panel);
+  const score = result.querySelector("#eventGameResultValue");
+  const record = document.createElement("span");
+  record.className = "record";
+  result.append(record);
+  let personalBest = 0;
+  const updateRecord = () => {
+    personalBest = Math.max(personalBest, parseInt(score.textContent, 10) || 0);
+    record.textContent =
+      personalBest + (personalBest === 1 ? " Punkt" : " Punkte");
+  };
+  const scores = new MutationObserver(updateRecord);
+  scores.observe(score, { childList: true });
+  updateRecord();
   if (demo) details.append(root.querySelector(".sim"));
   presets.querySelector("span").textContent = "Maximale Kraft im Spiel";
   const overlay = find("#eventGameOverlay");
@@ -82,20 +100,40 @@ export function playGame(root, id, demo, pull) {
       signedForce: kg * (pull ? 1 : -1),
       connected: true,
     });
-    hint.textContent =
+    if (!running) {
+      const message = find("#eventGameOverlayText").textContent;
+      const help = message.includes("unter 2 kg")
+        ? "Kurz locker lassen, bis die Kraft unter 2 kg sinkt."
+        : "Zum Start die Kraft im grünen Feld halten.";
+      if (cue.textContent !== help) cue.textContent = help;
+    }
+    const tip =
       value < -1
         ? pull
           ? "Zieh die Hände auseinander."
           : "Drück die Hände zusammen."
         : config[2];
+    if (hint.textContent !== tip) hint.textContent = tip;
   }
+  let running = false;
   function sync() {
-    presets.hidden = overlay.classList.contains("is-hidden");
+    const active = overlay.classList.contains("is-hidden");
+    if (running && !active && onFinish) {
+      onFinish(parseInt(score.textContent, 10) || 0);
+      return;
+    }
+    running = active;
+    root.classList.toggle("running", active);
+    presets.hidden = active;
+    cue.textContent = active
+      ? ""
+      : "Zum Start die Kraft im grünen Feld halten.";
     if (demo) {
       slider.max = limit;
       update(Number(slider.value));
     }
   }
+  // The original engine switches its overlay on when a round finishes.
   const observer = new MutationObserver(sync);
   observer.observe(overlay, { attributes: true, attributeFilter: ["class"] });
   presets.addEventListener("click", (event) => {
@@ -112,6 +150,7 @@ export function playGame(root, id, demo, pull) {
     update,
     stop() {
       observer.disconnect();
+      scores.disconnect();
       cleanupEventGames({ keepSelection: false });
     },
   };
