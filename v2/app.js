@@ -55,6 +55,7 @@ function show(next, html, back) {
   cancelAnimationFrame(frame);
   sample = null;
   page = next;
+  $("#full").hidden = page !== "home" || !document.fullscreenEnabled;
   $("#connect").disabled = ["count", "live", "playing", "result", "record-entry"].includes(
     page,
   );
@@ -269,12 +270,10 @@ function begin() {
   if (game) {
     show(
       "playing",
-      `<div class="game-nav"><button id="leave"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>Spiel beenden</button><button id="expand" aria-label="Vollbild umschalten">${$("#full").innerHTML}</button></div><div class="arena"></div><div class="controls"><div class="game-title"><small>${direction()}</small><h2>${games[game][0]}</h2><p class="gameHint"></p></div></div>
+      `<div class="game-nav"><button id="leave"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>Spiel beenden</button></div><div class="arena"></div><div class="controls"><div class="game-title"><small>${direction()}</small><h2>${games[game][0]}</h2><p class="gameHint"></p></div></div>
     ${demo ? '<label class="sim">Demo · Kraftregler<input type="range" min="0" step=".1" value="0"></label>' : ""}`,
     );
     $("#leave").onclick = selectGame;
-    $("#expand").hidden = !document.fullscreenEnabled;
-    $("#expand").onclick = $("#full").onclick;
     engine = playGame($(".playing"), game, demo, pull, (value) => {
       if (!demo && value > freeBest) {
         freeBest = value;
@@ -604,7 +603,6 @@ $("#close").onclick = () => {
   dialog.close();
 };
 $("#home").onclick = home;
-$("#full").hidden = !document.fullscreenEnabled;
 $("#full").onclick = () =>
   document.fullscreenElement
     ? document.exitFullscreen()
