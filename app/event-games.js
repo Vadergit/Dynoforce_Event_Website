@@ -51,6 +51,7 @@ const runtime = {
   connected: false,
   phase: "menu",
   score: 0,
+  totalImpulse: 0,
   best: { flappy: 0, pong: 0, squirrel: 0 },
   readySince: 0,
   requiresRelease: false,
@@ -364,6 +365,8 @@ function frame(now) {
 
   processStartGate(now);
   if (runtime.phase === "playing") {
+    // Integrate actual selected-direction force (kgf) over active game time.
+    if (!document.hidden && Number.isFinite(runtime.force)) runtime.totalImpulse += Math.max(0,runtime.force)*9.80665/1000*dt;
     if (runtime.activeGame === "flappy") updateFlappy(dt);
     if (runtime.activeGame === "pong") updatePong(dt);
     if (runtime.activeGame === "squirrel") updateSquirrel(dt);
@@ -412,6 +415,7 @@ function processStartGate(now) {
 function beginGame() {
   runtime.phase = "playing";
   runtime.score = 0;
+  runtime.totalImpulse = 0;
   runtime.readySince = 0;
   runtime.requiresRelease = false;
   runtime.game = createGameState(runtime.activeGame);
@@ -1151,4 +1155,8 @@ function drawCurrentGame() {
   if (runtime.activeGame === "flappy") drawFlappy(ctx);
   else if (runtime.activeGame === "pong") drawPong(ctx);
   else if (runtime.activeGame === "squirrel") drawSquirrel(ctx);
+}
+
+export function eventGameMetrics() {
+  return {value: Math.round(runtime.totalImpulse * 1e6) / 1e6, points: runtime.score};
 }
