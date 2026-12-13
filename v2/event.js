@@ -4,7 +4,7 @@ import {
   collection,
   where,
   query,
-  getDocsFromServer,
+  onSnapshot,
   getDocFromServer,
   runTransaction,
   serverTimestamp,
@@ -16,6 +16,65 @@ import { addGameRecord } from "./game-rankings.js";
 
 const eventRef = doc(db, "events", eventId);
 const results = collection(db, "results");
+// One shared live subscription per tablet session; Firestore persists its cache in IndexedDB.
+let currentEvent, forceDocs;
+let stopEvent, stopForce;
+const gameObservers = new Set();
+const forceWaiters = new Set();
+const eventWaiters = new Set();
+function notify(waiters,value,error) {
+  for(const waiter of [...waiters]) {
+    waiters.delete(waiter);
+    clearTimeout(waiter.timer);
+    if(error) waiter.reject(error); else waiter.resolve(value);
+  }
+}
+function waitFor(waiters) {
+  return new Promise((resolve,reject)=>{
+    const waiter={resolve,reject};
+    waiter.timer=setTimeout(()=>{waiters.delete(waiter);reject(Error("Rangliste momentan nicht verfügbar"));},6000);
+    waiters.add(waiter);
+  });
+}
+function watchEvent() {
+  if(stopEvent) return;
+  stopEvent=onSnapshot(eventRef,{includeMetadataChanges:true},snapshot=>{
+    if(!snapshot.exists()){
+      if(!snapshot.metadata.fromCache) {
+        currentEvent=undefined;
+        notify(eventWaiters,undefined,Error("Event nicht verfügbar"));
+      }
+      return;
+    }
+    const next=snapshot.data();
+    const changed=!currentEvent||JSON.stringify(next.gameRankingsV2||{})!==JSON.stringify(currentEvent.gameRankingsV2||{});
+    currentEvent=next;
+    notify(eventWaiters,currentEvent);
+    if(changed) for(const observer of gameObservers)observer(currentEvent.gameRankingsV2||{});
+  },error=>{
+    stopEvent=undefined;
+    notify(eventWaiters,undefined,error);
+  });
+}
+function watchForce() {
+  if(stopForce)return;
+  stopForce=onSnapshot(query(results,where("eventId","==",eventId)),{includeMetadataChanges:true},snapshot=>{
+    if(snapshot.metadata.fromCache&&snapshot.empty)return;
+    forceDocs=snapshot.docs;
+    notify(forceWaiters,forceDocs);
+  },error=>{
+    stopForce=undefined;
+    notify(forceWaiters,undefined,error);
+  });
+}
+export function warmRankings() {watchEvent();watchForce();}
+export function subscribeGameRankings(observer) {
+  gameObservers.add(observer);
+  if(currentEvent)observer(currentEvent.gameRankingsV2||{});
+  watchEvent();
+  return ()=>gameObservers.delete(observer);
+}
+
 function allowed(event, uid) {
   return (
     !!uid && event?.ownerUid === uid && ["Live", "Aktiv"].includes(event.status)
@@ -41,10 +100,9 @@ function matches(row, mode, gender) {
   );
 }
 async function readRows(mode, gender) {
-  const snapshot = await getDocsFromServer(
-    query(results, where("eventId", "==", eventId)),
-  );
-  return snapshot.docs.flatMap((entry) => {
+  watchForce();
+  const docs=forceDocs??await waitFor(forceWaiters);
+  return docs.flatMap((entry) => {
     const row = entry.data();
     if (!matches(row, mode, gender)) return [];
     return [
@@ -133,9 +191,9 @@ export async function measurement({
 }
 
 export async function readGameRankings() {
-  const snapshot=await getDocFromServer(eventRef);
-  if (!snapshot.exists()) throw Error("Event nicht verfügbar");
-  return snapshot.data().gameRankingsV2 || {};
+  watchEvent();
+  const data=currentEvent??await waitFor(eventWaiters);
+  return data.gameRankingsV2||{};
 }
 export async function saveGameRecord({game,mode,gender,name,value,points}) {
   await auth.authStateReady();
