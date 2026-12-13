@@ -1778,8 +1778,9 @@ main:has(.rankings-page) > #back {
 
 /* Connectivity belongs to the rankings, not the global header. */
 #sync-status{font-size:clamp(12px,1.05vw,15px);line-height:1.35;color:#52664f;font-weight:600}
-#sync-status.offline{color:#80601e}
-#ranking #sync-status{display:block;margin-top:4px;text-align:left;font-size:clamp(11px,.95vw,14px);overflow-wrap:anywhere}
+#sync-status.offline{color:#684500;background:#fff1ce;border:1px solid #e6cb83;border-radius:7px;padding:5px 9px;font-weight:750}
+#ranking #sync-status{display:block;width:fit-content;max-width:100%;margin-top:6px;text-align:left;font-size:clamp(12px,1.1vw,16px);overflow-wrap:anywhere}
+#ranking #sync-status.offline::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:#a66c00;margin-right:6px;vertical-align:1px}
 #ranking #sync-status[hidden]{display:none!important}
 .rankings-page #sync-status{margin:4px 0 8px;text-align:center}
 #pending-results{margin:0 0 8px;padding:10px 14px;border:1px solid #e0c16d;border-radius:12px;background:#fff8e7;text-align:left}
