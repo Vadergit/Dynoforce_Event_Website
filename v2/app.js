@@ -121,15 +121,15 @@ function home() {
 function showRankings() {
   show("rankings-page", `<h1>Ranglisten</h1>
     <div class="modes ranking-tabs" aria-label="Rangliste auswählen">
-      <button id="all">Alle</button><button id="view">Kraftreaktor Challenge</button>
+      <button id="view">Kraftreaktor Challenge</button>
       ${Object.entries(games).map(([id,[title]])=>`<button id="${id}">${title}</button>`).join("")}
     </div><div id="list" aria-live="polite"></div>`,home);
   const tabs=$(".ranking-tabs"),list=$("#list");
-  let selected="all";
+  let selected="view";
   function openBoard(id) {
     selected=id;
     for(const tab of tabs.children) tab.setAttribute("aria-pressed",tab.id===id);
-    if(id==="all"||id==="view") {
+    if(id==="view") {
       list.innerHTML=`<iframe title="Kraftreaktor Ranglisten" src="${leaderboard}"></iframe>`;
       const board=list.querySelector("iframe");
       board.onload=()=>{
@@ -137,7 +137,7 @@ function showRankings() {
           const doc=board.contentDocument;
           if(!doc)return;
           const style=doc.createElement("style");
-          style.textContent=".public-event-shell .content-inner{max-width:none!important;width:100%}.public-event-shell .content{padding:4px!important}html.mobile-layout .public-event-shell .content{padding:4px!important}"+(id==="view"?".public-game-rankings{display:none!important}":"");
+          style.textContent=".public-event-shell .content-inner{max-width:none!important;width:100%}.public-event-shell .content{padding:4px!important}html.mobile-layout .public-event-shell .content{padding:4px!important}";
           doc.head.append(style);
           for(const event of ["pointerdown","scroll","keydown"])doc.addEventListener(event,activity,true);
         }catch{}
@@ -151,7 +151,7 @@ function showRankings() {
     }
   }
   for(const tab of tabs.children)tab.onclick=()=>openBoard(tab.id);
-  openBoard("all");
+  openBoard("view");
 }
 
 function selectGame() {
