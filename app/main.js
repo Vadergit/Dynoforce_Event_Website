@@ -2313,10 +2313,16 @@ let publicRankingSubscription = null;
 function subscribeToPublicRanking(eventId) {
   if (publicRankingSubscription?.id === eventId &&
       state.unsubscribers.event && state.unsubscribers.results &&
-      state.loadingEventId === eventId) return;
+      state.loadingEventId === eventId) {
+    if (publicRankingSubscription.page !== state.currentPage) {
+      publicRankingSubscription.page=state.currentPage;
+      render();
+    }
+    return;
+  }
   safeUnsub("event");
   safeUnsub("results");
-  const token = {id:eventId};
+  const token = {id:eventId,page:state.currentPage};
   publicRankingSubscription = token;
   const current = () => publicRankingSubscription === token &&
     state.loadingEventId === eventId && ["public","display"].includes(state.currentPage);
@@ -2364,6 +2370,7 @@ function subscribeToPublicRanking(eventId) {
     if (!current()) return;
     // A cache miss must not erase previously known results. A server-confirmed empty query must.
     if (snapshot.metadata.fromCache && snapshot.empty && state.results.length) return;
+    if (snapshot.metadata.fromCache && snapshot.empty && !resultsReady && !eventReady) return;
     if (snapshot.metadata.fromCache && snapshot.empty && !resultsReady && Number(state.event.participantCount||0)>0) return;
     const rows = sortResults(snapshot.docs.map(d=>({id:d.id,...d.data()})));
     const fingerprint = JSON.stringify(rows);
@@ -4724,6 +4731,11 @@ window.addEventListener("beforeunload", (event) => {
 async function routeAndLoad() {
   const route = getRouteInfo();
   state.currentPage = route.page;
+  if (publicRankingSubscription && !["public","display"].includes(route.page)) {
+    publicRankingSubscription=null;
+    safeUnsub("event");
+    safeUnsub("results");
+  }
   if(route.page==='dynotouch'){render();return;}
 
   if (["public", "display", "privacy"].includes(route.page)) {
