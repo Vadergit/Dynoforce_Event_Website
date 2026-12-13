@@ -265,8 +265,11 @@ function choose() {
     ${[true, false]
       .map(
         (out) => `<button class="card" id="${out ? "pull" : "push"}">
-      ${hands(out)}<strong>${out ? "Ziehen" : "Drücken"}</strong>
-      ${out ? "Hände auseinander" : "Hände zusammen"}</button>`,
+      ${out ? hands(true) : `<span class="press-animations">
+        <span class="press-example">${hands(false)}<span>Mit beiden Händen</span></span>
+        <span class="press-example"><img class="pinch-animation" src="./dynogrip-pinch.svg" alt="Pinch: Daumen gegen Finger drücken"><span>Pinch</span></span>
+      </span>`}<strong>${out ? "Ziehen" : "Drücken"}</strong>
+      ${out ? "Hände auseinander" : "Hände zusammen oder Pinch"} </button>`,
       )
       .join("")}</div>`,
     game ? selectGame : prepare,
