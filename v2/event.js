@@ -12,6 +12,8 @@ import {
 } from "firebase/firestore";
 import { eventId, dayKey, keyOf, standings, bestUpdate } from "./rankings.js";
 
+import { addGameRecord } from "./game-rankings.js";
+
 const eventRef = doc(db, "events", eventId);
 const results = collection(db, "results");
 function allowed(event, uid) {
@@ -128,4 +130,22 @@ export async function measurement({
     ...standings(rows, name, best),
     status: "In der Kraftreaktor-Rangliste gespeichert",
   };
+}
+
+export async function readGameRankings() {
+  const snapshot=await getDocFromServer(eventRef);
+  if (!snapshot.exists()) throw Error("Event nicht verfügbar");
+  return snapshot.data().gameRankingsV2 || {};
+}
+export async function saveGameRecord({game,mode,gender,name,value,points}) {
+  await auth.authStateReady();
+  const uid=auth.currentUser?.uid;
+  if(!uid) throw Error("Veranstalter-Anmeldung fehlt");
+  return runTransaction(db,async tx=>{
+    const event=(await tx.get(eventRef)).data();
+    if(!allowed(event,uid)) throw Error("Event nicht verfügbar");
+    const boards=addGameRecord(event.gameRankingsV2||{},game,mode,gender,{name,value,points});
+    tx.update(eventRef,{gameRankingsV2:boards});
+    return boards;
+  });
 }
