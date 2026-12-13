@@ -118,8 +118,7 @@ export function playGame(root, id, demo, pull, onFinish) {
   let running = false;
   function sync() {
     const active = overlay.classList.contains("is-hidden");
-    if (running && !active && onFinish) {
-      onFinish(parseInt(score.textContent, 10) || 0);
+    if (running && !active && onFinish?.(parseInt(score.textContent, 10) || 0)) {
       return;
     }
     running = active;
