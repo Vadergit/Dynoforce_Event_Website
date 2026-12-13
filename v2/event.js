@@ -13,14 +13,16 @@ import {
 } from "firebase/firestore";
 import { eventId, dayKey, keyOf, standings, bestUpdate } from "./rankings.js";
 
-import { addGameRecord } from "./game-rankings.js";
+import { addGameRecord, isGameRecord, gameRows } from "./game-rankings.js";
+import { createOutbox } from "./outbox.js";
+import { onAuthStateChanged } from "firebase/auth";
 
 const eventRef = doc(db, "events", eventId);
 const results = collection(db, "results");
 // One shared live subscription per tablet session; Firestore persists its cache in IndexedDB.
 let currentEvent, forceDocs;
 let stopEvent, stopForce;
-let forceServerConfirmed = false;
+let forceServerConfirmed = false, eventServerConfirmed = false;
 const gameObservers = new Set();
 const forceWaiters = new Set();
 const eventWaiters = new Set();
@@ -48,13 +50,16 @@ function watchEvent() {
       }
       return;
     }
+    eventServerConfirmed=!snapshot.metadata.fromCache;
     const next=snapshot.data();
     const changed=!currentEvent||JSON.stringify(next.gameRankingsV2||{})!==JSON.stringify(currentEvent.gameRankingsV2||{});
     currentEvent=next;
     notify(eventWaiters,currentEvent);
-    if(changed) for(const observer of gameObservers)observer(currentEvent.gameRankingsV2||{});
+    if(changed) emitGames();
+    emitStatus();
+    if(eventServerConfirmed) void flushQueue();
   },error=>{
-    stopEvent=undefined;
+    stopEvent=undefined;eventServerConfirmed=false;emitStatus();
     notify(eventWaiters,undefined,error);
   });
 }
@@ -65,15 +70,16 @@ function watchForce() {
     forceServerConfirmed=!snapshot.metadata.fromCache;
     forceDocs=snapshot.docs;
     notify(forceWaiters,forceDocs);
+    emitStatus();
   },error=>{
-    stopForce=undefined;forceServerConfirmed=false;
+    stopForce=undefined;forceServerConfirmed=false;emitStatus();
     notify(forceWaiters,undefined,error);
   });
 }
-export function warmRankings() {watchEvent();watchForce();}
+export function warmRankings() {watchEvent();watchForce();startQueue();}
 export function subscribeGameRankings(observer) {
   gameObservers.add(observer);
-  if(currentEvent)observer(currentEvent.gameRankingsV2||{});
+  if(currentEvent)observer(localGameBoards());
   watchEvent();
   return ()=>gameObservers.delete(observer);
 }
@@ -86,10 +92,10 @@ function allowed(event, uid) {
 export async function authorized() {
   await auth.authStateReady();
   if (!auth.currentUser) return false;
-  return allowed(
-    (await getDocFromServer(eventRef)).data(),
-    auth.currentUser?.uid,
-  );
+  if(currentEvent && allowed(currentEvent,auth.currentUser.uid))return true;
+  watchEvent();
+  try{return allowed(currentEvent??await waitFor(eventWaiters),auth.currentUser.uid);}
+  catch{return false;}
 }
 
 function matches(row, mode, gender) {
@@ -120,15 +126,19 @@ async function readRows(mode, gender, requireServer = false) {
   });
 }
 
-export async function measurement({
+async function syncMeasurement({
   name,
   value,
   gender,
   mode,
   publish,
   demo,
+  day=dayKey(),
+  uid:queuedUid,
 }) {
-  const rows = await readRows(mode, gender, publish && !demo);
+  const rows = publish&&!demo
+    ? (await getDocsFromServer(query(results,where("eventId","==",eventId)))).docs.flatMap(entry=>{const row=entry.data();return matches(row,mode,gender)?[{ref:entry.ref,name:row.participantName||row.name||"Gast",value:Number(row.value)}]:[];})
+    : await readRows(mode,gender);
   const ranking = standings(rows, name, value);
   if (!publish || demo)
     return {
@@ -138,7 +148,7 @@ export async function measurement({
         : "Vergleich · kein öffentlicher Eintrag",
     };
   const uid = auth.currentUser?.uid;
-  if (!uid) throw Error("Anmeldung fehlt");
+  if (!uid || (queuedUid && uid!==queuedUid)) throw Error("Anmeldung fehlt");
   // Use the V1 result if present. Concurrent new entries share a stable document ID.
   const identity = JSON.stringify([eventId, gender, mode, keyOf(name)]);
   const hash = await crypto.subtle.digest(
@@ -159,7 +169,8 @@ export async function measurement({
     )
       throw Error("Event nicht verfügbar");
     const old = (await tx.get(ref)).data();
-    const update = bestUpdate(old, value, dayKey(), serverTimestamp());
+    const update = bestUpdate(old, value, day, serverTimestamp());
+    if(old?.dailyBestDay>day){delete update.dailyBestDay;delete update.dailyBestValue;delete update.dailyBestAt;}
     if (old) {
       if (
         old.eventId !== eventId ||
@@ -198,17 +209,97 @@ export async function measurement({
 export async function readGameRankings() {
   watchEvent();
   const data=currentEvent??await waitFor(eventWaiters);
-  return data.gameRankingsV2||{};
+  return localGameBoards();
 }
-export async function saveGameRecord({game,mode,gender,name,value,points}) {
+async function syncGameRecord({game,mode,gender,name,value,points,uid:queuedUid}) {
   await auth.authStateReady();
   const uid=auth.currentUser?.uid;
-  if(!uid) throw Error("Veranstalter-Anmeldung fehlt");
+  if(!uid || (queuedUid && uid!==queuedUid)) throw Error("Veranstalter-Anmeldung fehlt");
   return runTransaction(db,async tx=>{
     const event=(await tx.get(eventRef)).data();
     if(!allowed(event,uid)) throw Error("Event nicht verfügbar");
-    const boards=addGameRecord(event.gameRankingsV2||{},game,mode,gender,{name,value,points});
+    const base=event.gameRankingsV2||{};
+    if(!isGameRecord(base,game,mode,gender,{value,points}))return {boards:base,superseded:true};
+    const boards=addGameRecord(base,game,mode,gender,{name,value,points});
     tx.update(eventRef,{gameRankingsV2:boards});
-    return boards;
+    return {boards,superseded:false};
   });
+}
+
+const outbox=createOutbox(localStorage,"dynoforce.v2.outbox."+eventId+".");
+const statusObservers=new Set();
+let started=false,flushing=false,lastError="",superseded=0;
+function queueRows(){try{return outbox.rows();}catch{return [];}}
+function ownedQueue(){return queueRows().filter(r=>r.uid===auth.currentUser?.uid);}
+function localGameBoards(){
+  let boards=currentEvent?.gameRankingsV2||{};
+  for(const row of ownedQueue())if(row.game&&isGameRecord(boards,row.game,row.mode,row.gender,row)){
+    try{boards=addGameRecord(boards,row.game,row.mode,row.gender,row);}catch{}
+  }
+  return boards;
+}
+function emitGames(){if(currentEvent)for(const cb of gameObservers)cb(localGameBoards());}
+function emitStatus(){
+  const status={online:navigator.onLine!==false,confirmed:eventServerConfirmed&&forceServerConfirmed,pending:queueRows().length,flushing,error:lastError,superseded};
+  for(const cb of statusObservers)cb(status);
+}
+export function subscribeSyncStatus(cb){statusObservers.add(cb);emitStatus();return()=>statusObservers.delete(cb);}
+export function pendingResults(){return ownedQueue();}
+function startQueue(){
+  if(started)return;started=true;
+  onAuthStateChanged(auth,()=>{emitGames();emitStatus();void flushQueue();});
+  window.addEventListener("online",()=>{watchEvent();watchForce();emitStatus();void flushQueue();});
+  window.addEventListener("offline",()=>{eventServerConfirmed=forceServerConfirmed=false;emitStatus();});
+  window.addEventListener("storage",e=>{if(e.key?.startsWith("dynoforce.v2.outbox.")){emitGames();emitStatus();}});
+  setInterval(()=>{if(navigator.onLine!==false){watchEvent();watchForce();void flushQueue();}},10000);
+}
+async function flushQueue(){
+  if(flushing||navigator.onLine===false||!auth.currentUser||!eventServerConfirmed)return;
+  if(!ownedQueue().length)return;
+  flushing=true;lastError="";emitStatus();
+  const work=async()=>{
+    for(const row of ownedQueue()){
+      if(navigator.onLine===false||row.uid!==auth.currentUser?.uid)break;
+      try{
+        if(row.game){
+          const result=await syncGameRecord(row);
+          currentEvent={...currentEvent,gameRankingsV2:result.boards};
+          if(result.superseded&&!gameRows(result.boards,row.game,row.mode,row.gender).some(r=>keyOf(r.name)===keyOf(row.name)&&r.value===row.value&&r.points===row.points))superseded++;
+        }else await syncMeasurement(row);
+        outbox.remove(row.id);
+        emitGames();emitStatus();
+      }catch(error){lastError=error.message||"Synchronisierung nicht möglich";break;}
+    }
+  };
+  try{
+    if(navigator.locks)await navigator.locks.request("dynoforce-event-outbox-"+eventId,{ifAvailable:true},async lock=>{if(lock)await work();});
+    else await work();
+  }finally{flushing=false;emitStatus();}
+}
+async function enqueue(request){
+  await auth.authStateReady();
+  const uid=auth.currentUser?.uid;
+  if(!allowed(currentEvent,uid))throw Error("Veranstalter-Anmeldung oder aktives Event fehlt");
+  outbox.add(request,uid,dayKey(),crypto.randomUUID());
+  emitGames();emitStatus();
+  void flushQueue();
+}
+export async function measurement(request){
+  const {name,value,gender,mode,publish,demo}=request;
+  let rows=[];
+  try{
+    // Never wait for a server roundtrip to show a locally saved result.
+    if(forceDocs)rows=await readRows(mode,gender);
+  }catch{}
+  for(const row of ownedQueue())if(!row.game&&row.mode===mode&&row.gender===gender){
+    rows=standings(rows,row.name,row.value).rows;
+  }
+  const ranking=standings(rows,name,value);
+  if(!publish||demo)return {...ranking,status:demo?"Demo · kein Eintrag":"Vergleich · kein öffentlicher Eintrag"};
+  await enqueue(request);
+  return {...ranking,status:"Lokal gespeichert · Synchronisierung ausstehend"};
+}
+export async function saveGameRecord(request){
+  await enqueue(request);
+  return localGameBoards();
 }
