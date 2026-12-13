@@ -7,6 +7,9 @@ import { arrow, artwork, cup } from "./art.js";
 import { connect } from "./grip.js";
 
 const eventService = () => import("./event.js");
+const native = window.DynoAndroid;
+const publicOrigin = "https://event.dynoforce.ch/";
+let nativeFullscreen = true, reconnectTimer, reconnectAttempt = 0, connectingGrip = false;
 const privacyUrl = new URL("../#/privacy/" + eventId, location.href).href;
 let gender = "",
   publish = false,
@@ -110,7 +113,8 @@ function show(next, html, back) {
   cancelAnimationFrame(frame);
   sample = null;
   page = next;
-  $("#full").hidden = page !== "home" || !document.fullscreenEnabled;
+  $("#full").hidden = page !== "home" || (!native && !document.fullscreenEnabled);
+  $("#android-settings").hidden = !native || page !== "home";
   $("#connect").disabled = ["count", "live", "playing", "result", "record-entry"].includes(
     page,
   );
@@ -158,7 +162,7 @@ function home() {
       <i>${arrow}</i>
     </button>`,
   );
-  QRCode.toCanvas($("#ranking canvas"), leaderboard, { scale: 5, margin: 4 });
+  QRCode.toCanvas($("#ranking canvas"), native?new URL("#/e/"+eventId,publicOrigin).href:leaderboard, { scale: 5, margin: 4 });
   $("#ranking").onclick = showRankings;
   $("#play").onclick = selectGame;
   $("#measure").onclick = () => {
@@ -271,7 +275,7 @@ function prepare() {
   );
   const form = $("form"),
     input = $("#name");
-  QRCode.toCanvas($(".notice canvas"), privacyUrl, { scale: 4, margin: 3 });
+  QRCode.toCanvas($(".notice canvas"), native?new URL("#/privacy/"+eventId,publicOrigin).href:privacyUrl, { scale: 4, margin: 3 });
   $("#privacy").onclick = (e) => {
     e.preventDefault();
     show(
@@ -655,7 +659,7 @@ function result(value, entryName = name, points = 0) {
 }
 
 function connection(message) {
-  const supported = !!navigator.bluetooth;
+  const supported = !!native || !!navigator.bluetooth;
   $("#demo").hidden = !pending || !!disconnect;
   $("#powerHelp").hidden = !!disconnect || !supported;
   $("#message").textContent =
@@ -681,6 +685,7 @@ function setConnected(stop) {
     choose();
 }
 $("#pair").onclick = async () => {
+  clearTimeout(reconnectTimer);
   if (disconnect) {
     dialog.close();
     const stop = disconnect;
@@ -688,9 +693,18 @@ $("#pair").onclick = async () => {
     stop();
     return;
   }
+  await pairGrip(false);
+};
+function scheduleReconnect() {
+  if(!native?.hasRemembered()||disconnect||connectingGrip)return;
+  clearTimeout(reconnectTimer);
+  reconnectTimer=setTimeout(()=>void pairGrip(true),Math.min(10000,800*2**Math.min(reconnectAttempt++,4)));
+}
+async function pairGrip(remembered) {
+  if(connectingGrip||disconnect)return;
+  connectingGrip=true;
   $("#pair").disabled = true;
-  $("#message").textContent =
-    "Wähle deinen Griff aus und warte auf die Verbindung.";
+  $("#message").textContent = remembered?"DynoGrip wird erneut verbunden …":"Wähle deinen Griff aus und warte auf die Verbindung.";
   try {
     const stop = await connect(
       (value) => {
@@ -711,14 +725,16 @@ $("#pair").onclick = async () => {
         const lost = !!disconnect;
         setConnected(null);
         if (lost && page !== "result")
-          connection(
-            "Die Verbindung wurde getrennt. Verbinde den Griff erneut.",
-          );
+          connection(native?"Verbindung getrennt. Automatische Wiederverbindung läuft …":"Die Verbindung wurde getrennt. Verbinde den Griff erneut.");
+        scheduleReconnect();
       },
+      {remembered},
     );
+    reconnectAttempt=0;
     dialog.close();
     setConnected(stop);
   } catch (error) {
+    if(remembered){return;}
     dialog.close();
     if (error.name === "NotFoundError")
       connection(
@@ -729,21 +745,45 @@ $("#pair").onclick = async () => {
         "Verbindung fehlgeschlagen. Ist der Griff eingeschaltet und von anderen Geräten getrennt?",
       );
   } finally {
+    connectingGrip=false;
     $("#pair").disabled = false;
+    if(remembered&&!disconnect)scheduleReconnect();
   }
-};
+}
 $("#connect").onclick = () => connection();
 $("#close").onclick = () => {
   pending = false;
   dialog.close();
 };
 $("#home").onclick = home;
-$("#full").onclick = () =>
-  document.fullscreenElement
-    ? document.exitFullscreen()
-    : document.documentElement.requestFullscreen();
+$("#full").onclick = () => {
+  if(native){nativeFullscreen=!nativeFullscreen;void native.setFullscreen(nativeFullscreen);return;}
+  return document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();
+};
+$("#android-settings").onclick=showAndroidSettings;
+function showAndroidSettings(){
+  if(!native)return;
+  show("android-settings-page",`<h1>Event-App Einstellungen</h1>
+    <form id="android-login"><h2>Veranstalter</h2><p id="android-account">Anmeldestatus wird geprüft …</p>
+    <label>E-Mail<input type="email" name="email" autocomplete="username" required></label>
+    <label>Passwort<input type="password" name="password" autocomplete="current-password" required></label>
+    <button class="primary" type="submit">Anmelden</button><button type="button" id="android-logout">Abmelden</button></form>
+    <div class="board android-options"><h2>Tablet-Betrieb</h2><p>Version ${native.version}</p>
+    <button class="primary" id="pin-screen">Bildschirm fixieren</button><button class="primary" id="unpin-screen">Fixierung beenden</button>
+    <button class="primary" id="check-update">Nach Updates suchen</button><button class="primary" id="open-updates">Downloads öffnen</button><p id="android-info" role="status"></p></div>`,home);
+  const form=$("#android-login"), account=$("#android-account"), info=$("#android-info");
+  async function refreshAccount(){try{const a=await(await eventService()).androidAccount();if(account.isConnected)account.textContent=a.email?(a.email+(a.allowed?" · Event freigegeben":" · Event nicht freigegeben")):"Nicht angemeldet";}catch{if(account.isConnected)account.textContent="Anmeldestatus nicht verfügbar";}}
+  form.onsubmit=async e=>{e.preventDefault();const btn=form.querySelector("button[type=submit]");btn.disabled=true;try{const service=await eventService();const ok=await service.androidLogin(form.elements.email.value,form.elements.password.value);form.elements.password.value="";info.textContent=ok?"Anmeldung erfolgreich":"Anmeldung erfolgt, aber Event ist nicht freigegeben";await refreshAccount();}catch(e){info.textContent="Anmeldung fehlgeschlagen. Bitte Daten und Internetverbindung prüfen.";}finally{form.elements.password.value="";btn.disabled=false;}};
+  $("#android-logout").onclick=async()=>{try{await(await eventService()).androidLogout();await refreshAccount();}catch(e){info.textContent=e.message;}};
+  $("#pin-screen").onclick=()=>native.setKiosk(true).catch(e=>{info.textContent=e.message;});
+  $("#unpin-screen").onclick=()=>native.setKiosk(false).catch(e=>{info.textContent=e.message;});
+  $("#check-update").onclick=async()=>{info.textContent="Suche nach Updates …";try{const update=await native.checkUpdate();info.textContent=update.available?"Neue Version verfügbar: "+update.tag:"Keine neuere veröffentlichte Android-Version gefunden.";}catch{info.textContent="Updateprüfung derzeit nicht möglich.";}};
+  $("#open-updates").onclick=()=>native.openUpdates().catch(e=>{info.textContent=e.message;});
+  void refreshAccount();
+}
 home();
 paintSyncStatus();
 window.addEventListener("offline",()=>paintSyncStatus({...syncStatus,online:false,confirmed:false}));
 window.addEventListener("online",()=>paintSyncStatus({...syncStatus,online:true,confirmed:false}));
 void refreshGameBoards();
+if(native?.hasRemembered())scheduleReconnect();
