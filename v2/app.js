@@ -51,7 +51,7 @@ function show(next, html, back) {
   cancelAnimationFrame(frame);
   sample = null;
   page = next;
-  $("#connect").disabled = ["count", "live", "playing", "result"].includes(
+  $("#connect").disabled = ["count", "live", "playing", "result", "record-entry"].includes(
     page,
   );
   main.innerHTML = `${back ? '<button id="back">' + arrow + "Zurück</button>" : ""}
@@ -89,8 +89,9 @@ function home() {
         <span class="caption"><span><strong>Kraft messen</strong>Finde heraus, wie stark du bist.</span><i>${arrow}</i></span>
       </button>
     </div>
-    <button id="ranking"><canvas aria-label="QR-Code zur Rangliste"></canvas>
-      <span><b>Kraftreaktor Challenge</b>Rangliste scannen oder antippen</span> ${arrow}</button>`,
+    <button id="ranking" class="ranking-card"><canvas aria-label="QR-Code zur Rangliste"></canvas>
+      <span class="ranking-copy"><small>Kraftreaktor Challenge</small><b>Rangliste</b><span>Hier ansehen oder QR-Code mit dem Handy scannen.</span></span>
+      <i aria-hidden="true">${arrow}</i></button>`,
   );
   QRCode.toCanvas($("#ranking canvas"), leaderboard, { scale: 5, margin: 4 });
   $("#ranking").onclick = () => {
@@ -292,7 +293,17 @@ function begin() {
     $("#leave").onclick = selectGame;
     $("#expand").hidden = !document.fullscreenEnabled;
     $("#expand").onclick = $("#full").onclick;
-    engine = playGame($(".playing"), game, demo, pull, ranked ? result : null);
+    engine = playGame($(".playing"), game, demo, pull, (value) => {
+      if (ranked) {
+        result(value);
+        return true;
+      }
+      if (!demo && localGames.isRecord(game, value)) {
+        freeRecord(value);
+        return true;
+      }
+      return false;
+    });
     sample = engine.update;
     sample(force * (pull ? 1 : -1));
     return;
@@ -370,7 +381,39 @@ function live() {
   frame = requestAnimationFrame(update);
 }
 
-function result(value) {
+function freeRecord(value) {
+  show(
+    "record-entry",
+    `<div class="record-entry-card">
+      <span class="record-emblem" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 3h8v6a4 4 0 0 1-8 0V3ZM8 5H4v2a4 4 0 0 0 4 4m8-6h4v2a4 4 0 0 1-4 4m-4 2v5m-5 3h10m-8-3h6v3"/></svg></span>
+      <h1>Neuer Tagesrekord!</h1>
+      <p>${games[game][0]} · Neuer Bestwert</p>
+      <strong class="score">${value} ${value === 1 ? "Punkt" : "Punkte"}</strong>
+      <p>Möchtest du deinen Rekord doch in die Tagesrangliste eintragen?</p>
+      <form>
+        <label for="record-name">Dein Vorname oder Spitzname</label>
+        <input id="record-name" placeholder="Name eingeben" maxlength="22" autocomplete="off" enterkeyhint="done" required>
+        ${button("save-record", "In Rangliste eintragen")}
+        <button type="button" id="skip-record">Ohne Eintrag weiterspielen</button>
+      </form>
+      <small>Dein Name und dein Punktestand sind nur heute auf diesem Tablet sichtbar. Ohne Eintrag wird nichts gespeichert.</small>
+    </div>`,
+  );
+  const form = $(".record-entry form");
+  const input = $("#record-name");
+  const save = $("#save-record");
+  save.disabled = true;
+  input.oninput = () => { save.disabled = !input.value.trim(); };
+  form.onsubmit = (event) => {
+    event.preventDefault();
+    const entryName = input.value.trim();
+    if (entryName) result(value, entryName);
+  };
+  $("#skip-record").onclick = () => start(pull);
+}
+
+function result(value, entryName = name) {
+  const newRecord = game && !demo && localGames.isRecord(game, value);
   const mode = pull ? "pull" : "push";
   const category = gender === "male" ? "Mann" : "Frau";
   const format = game ? (n) => String(n) : kg;
@@ -380,6 +423,7 @@ function result(value) {
     <div class="summary">
       <div class="personal">
         <h2 id="who"></h2>
+        ${newRecord ? '<p class="new-record-label" role="status">Neuer Tagesrekord!</p>' : ""}
         <p>${game ? games[game][0] + " · Punkte" : direction() + " · " + category}</p>
         <strong class="score">${format(value)}</strong>
         <b id="rank">Platzierung wird ermittelt …</b>
@@ -396,7 +440,7 @@ function result(value) {
     </div>`,
   );
   const panel = $(".result");
-  $("#who").textContent = name;
+  $("#who").textContent = entryName;
   $("#done").onclick = game ? selectGame : home;
   $("#again").onclick = () => start(pull);
   $("#change").onclick = () => start(!pull);
@@ -406,7 +450,7 @@ function result(value) {
     if (seconds <= 0) return game ? selectGame() : home();
     $("#seconds").textContent = seconds;
   }, 200);
-  const request = { name, value, gender, mode, publish, demo, game };
+  const request = { name: entryName, value, gender, mode, publish, demo, game };
   const score = game
     ? Promise.resolve(localGames.record(request))
     : eventService().then((service) => service.measurement(request));
