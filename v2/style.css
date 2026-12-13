@@ -1328,9 +1328,14 @@ main:has(.prepare) {
   min-height: 44px;
 }
 .playing .event-game-overlay {
-  place-content: center;
+  place-items: center;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
   padding: 10px;
   background: #11131824;
+}
+.playing .event-game-overlay-settings {
+  display: none;
 }
 .playing .event-game-overlay-message {
   display: grid;
