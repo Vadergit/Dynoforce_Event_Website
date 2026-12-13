@@ -260,7 +260,8 @@ function prepare() {
 function choose() {
   show(
     "choose",
-    `<h1>Wie möchtest du ${game ? "spielen" : "messen"}?</h1>
+    `<div class="choice-heading"><h1>Wie möchtest du ${game ? "spielen" : "messen"}?</h1>
+    <p>Nimm den DynoGrip aus der Halterung und wähle deine Grifftechnik.</p></div>
     <div class="choices">
     ${[true, false]
       .map(
