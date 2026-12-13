@@ -86,6 +86,7 @@ export function playGame(root, id, demo, pull, onFinish) {
   if (demo) details.append(root.querySelector(".sim"));
   presets.querySelector("span").textContent = "Maximale Kraft im Spiel";
   const overlay = find("#eventGameOverlay");
+  const overlayMessage = find(".event-game-overlay-message");
   const slider = root.querySelector("input");
   const hint = root.querySelector(".gameHint");
   const config = games[id];
@@ -123,6 +124,9 @@ export function playGame(root, id, demo, pull, onFinish) {
     }
     running = active;
     root.classList.toggle("running", active);
+    // Reuse the engine's actual live meter; do not duplicate its start threshold.
+    if (active && meter.parentNode !== panel) panel.prepend(meter);
+    if (!active && meter.parentNode !== overlayMessage) overlayMessage.append(meter);
     presets.hidden = active;
     cue.textContent = active
       ? ""
