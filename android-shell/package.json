@@ -4,8 +4,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "sync": "node prepare.mjs && npx cap sync android",
-    "apk": "node prepare.mjs && npx cap sync android && cd android && ./gradlew assembleDebug",
+    "sync": "node prepare.mjs && node bootstrap.mjs && npx cap sync android",
+    "apk": "node prepare.mjs && node bootstrap.mjs && npx cap sync android && cd android && ./gradlew assembleDebug",
     "bundle:web": "node prepare.mjs"
   },
   "dependencies": {
