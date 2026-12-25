@@ -47,8 +47,18 @@ Create a dedicated private signing keystore and configure these GitHub Actions r
 - EVENT_ANDROID_KEY_ALIAS
 - EVENT_ANDROID_KEY_PASSWORD
 
-Keep the keystore backup safe. Do not share or commit the key or credentials. Once configured, builds generate a signed APK and AAB. Release tags `android-v<N>` with a monotonically increasing integer version code publish APK/AAB assets to Releases. The settings screen checks published Android release tags; Android installation remains user-controlled. Play Store distribution requires a separate Play Console setup and review.
+Keep the keystore backup safe. Do not share or commit the key or credentials. Once configured, builds generate a signed APK and AAB. Release tags `android-v<N>` with a monotonically increasing integer version code publish APK/AAB assets to Releases. The settings screen provides a manual update check and a shortcut to the per-app Android installation permission. Play Store distribution requires a separate Play Console setup and review.
 
 ## Scope
 
 This is an additional Android build, not a rewrite of the React Native app. No native binary or device compatibility is claimed until the CI build and real tablet smoke tests succeed.
+
+## Internet updates for the event stand
+
+On Android 12 or newer, open the organizer settings once, select “Automatische Updates erlauben” and enable “Allow from this source” for DynoForce Event. To disable automatic installation, turn that Android switch off. No remote desktop, ADB or inbound connection is needed for updates.
+
+The foreground app polls the public GitHub Releases API after 30 seconds of idle time on Home and every three minutes thereafter. A visitor interaction during download discards the installation session. Pending results, active connections being established, games and measurements defer installation. The device needs internet and must be allowed to reach GitHub and its release assets. Android can require manual approval. If the organizer check reports this, update manually through Downloads.
+
+Publish only tested, non-debuggable release APKs with the same signing certificate, a higher numeric version code N, tag `android-vN` and the exact asset name `DynoForce-Event.apk`. Drafts and prereleases are ignored. The updater validates the GitHub SHA-256 digest, package ID, version and installed certificate, then hands the APK to Android. A branch push alone does not distribute an update. Revert a broken change by publishing the fixed source with a higher version code.
+
+The existing Lenovo pilot uses the original local Android debug signing identity to preserve app data, even though the APK is built in release mode. Keep this key private and backed up separately. Do not replace it with a new key or a CI-generated debug key. For a new fleet use a dedicated release identity from the first installation.

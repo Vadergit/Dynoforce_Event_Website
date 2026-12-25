@@ -836,6 +836,7 @@ function showAndroidSettings(){
         <button class="primary" id="pin-screen">Bildschirm fixieren</button>
         <button class="primary" id="unpin-screen">Fixierung beenden</button>
         <button class="primary" id="check-update">Nach Updates suchen</button>
+        <button class="primary" id="update-permission">Automatische Updates erlauben</button>
         <button class="primary" id="open-updates">Downloads öffnen</button>
         <button id="android-logout">Veranstalter abmelden</button><p id="android-info" role="status"></p>`;
       form.replaceWith(panel);
@@ -853,11 +854,13 @@ function showAndroidSettings(){
       bind("#power-schedule",()=>native.openPowerSchedule());
       bind("#pin-screen",()=>native.setKiosk(true));
       bind("#unpin-screen",()=>native.setKiosk(false));
+      bind("#update-permission",()=>native.updatePermission());
       bind("#open-updates",()=>native.openUpdates());
       bind("#check-update",async()=>{
         info.textContent="Suche nach Updates …";
         const update=await native.checkUpdate();
-        info.textContent=update.available?"Neue Version verfügbar: "+update.tag:"Keine neuere Android-Version gefunden.";
+        const state=update.manual?"Android verlangt eine manuelle Installation.":update.enabled?"Automatische Updates aktiv.":"Installationsfreigabe fehlt.";
+        info.textContent=state+" "+(update.available?"Neue Version verfügbar: "+update.tag:"App ist aktuell.");
       });
       activity();
     }catch{message.textContent="Anmeldung fehlgeschlagen. Bitte Zugangsdaten und Internetverbindung prüfen.";}
@@ -870,3 +873,30 @@ window.addEventListener("offline",()=>paintSyncStatus({...syncStatus,online:fals
 window.addEventListener("online",()=>paintSyncStatus({...syncStatus,online:true,confirmed:false}));
 void refreshGameBoards();
 if(native?.hasRemembered())scheduleReconnect();
+
+
+// Keep installations out of visitor sessions, even if a download spans a tap.
+if (native?.finishUpdate) {
+  let lastUse = Date.now(), nextCheck = 0, busy = false;
+  const touched = () => { lastUse = Date.now(); };
+  for (const event of ["pointerdown", "keydown", "input", "visibilitychange"])
+    document.addEventListener(event, touched, true);
+  const available = () => page === "home" && !dialog.open && !document.hidden &&
+    !syncStatus.flushing && !syncStatus.pending && !connectingGrip &&
+    Math.abs(force) < 1 && Date.now() - lastUse >= 30000;
+  setInterval(async () => {
+    if (busy || Date.now() < nextCheck || !available() || !navigator.onLine) return;
+    busy = true;
+    const before = lastUse;
+    nextCheck = Date.now() + 180000;
+    try {
+      const update = await native.checkUpdate(true);
+      if (update.session != null) {
+        const install = before === lastUse && available();
+        await native.finishUpdate(update.session, install);
+        if (!install) nextCheck = 0;
+      }
+    } catch (error) { console.warn("Updateprüfung", error.message); }
+    finally { busy = false; }
+  }, 10000);
+}

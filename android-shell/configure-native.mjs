@@ -5,7 +5,7 @@ const dir=path.dirname(fileURLToPath(import.meta.url));
 const app=path.join(dir,"android/app");
 const java=path.join(app,"src/main/java/ch/dynoforce/event");
 await mkdir(java,{recursive:true});
-for(const file of ["MainActivity.java","EventDevicePlugin.java"])await cp(path.join(dir,"native",file),path.join(java,file));
+for(const file of ["MainActivity.java","EventDevicePlugin.java","EventUpdate.java"])await cp(path.join(dir,"native",file),path.join(java,file));
 const manifest=path.join(app,"src/main/AndroidManifest.xml");
 let xml=await readFile(manifest,"utf8");
 xml=xml.replace(/@mipmap\/ic_launcher(?:_round)?/g,"@drawable/event_icon");
@@ -28,6 +28,15 @@ if(!xml.includes('android.intent.category.HOME')){
                 <category android:name="android.intent.category.HOME" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>`);
+}
+if(!xml.includes('android.permission.REQUEST_INSTALL_PACKAGES')){
+  xml=xml.replace("</application>",`
+    <receiver android:name=".EventUpdate" android:exported="false">
+      <intent-filter><action android:name="android.intent.action.MY_PACKAGE_REPLACED" /></intent-filter>
+    </receiver>
+  </application>
+  <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+  <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />`);
 }
 await writeFile(manifest,xml);
 const drawable=path.join(app,"src/main/res/drawable");await mkdir(drawable,{recursive:true});

@@ -104,13 +104,8 @@ if(Capacitor.isNativePlatform()) {
     openUpdates:()=>Device.openUpdates(),
     printHtml:html=>Device.printHtml({html}),
     assetRoot:new URL("../1v1-assets/",location.href).href,
-    async checkUpdate(){
-      const response=await fetch("https://api.github.com/repos/Vadergit/Dynoforce_Event_Website/releases?per_page=100",{cache:"no-store"});
-      if(!response.ok)throw Error("Keine Veröffentlichung verfügbar");
-      const releases=await response.json();
-      const codes=releases.filter(r=>!r.draft&&!r.prerelease).map(r=>/^android-v(\d+)$/.exec(r.tag_name)).filter(Boolean).map(m=>Number(m[1]));
-      const latest=Math.max(0,...codes);
-      return {available:latest>Number(__APP_VERSION__),tag:"android-v"+latest};
-    }
+    checkUpdate:(prepare=false)=>Device.checkUpdate({prepare}),
+    finishUpdate:(session,install)=>Device.finishUpdate({session,install}),
+    updatePermission:()=>Device.updatePermission(),
   };
 }

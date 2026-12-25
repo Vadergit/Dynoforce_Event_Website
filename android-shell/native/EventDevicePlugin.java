@@ -69,6 +69,33 @@ public class EventDevicePlugin extends Plugin {
       }
     });
   }
+  private final java.util.concurrent.ExecutorService updater =
+      java.util.concurrent.Executors.newSingleThreadExecutor();
+  @Override protected void handleOnDestroy() { updater.shutdownNow(); }
+  @PluginMethod public void checkUpdate(PluginCall call) {
+    updater.execute(() -> {
+      try { call.resolve(EventUpdate.check(getContext(), call.getBoolean("prepare",false))); }
+      catch(Exception e) {
+        android.util.Log.w("EventUpdate","Update check failed",e);
+        call.reject("Updateprüfung fehlgeschlagen. Bitte später erneut versuchen.");
+      }
+    });
+  }
+  @PluginMethod public void finishUpdate(PluginCall call) {
+    updater.execute(() -> {
+      try {
+        EventUpdate.finish(getContext(), call.getInt("session",-1), call.getBoolean("install",false));
+        call.resolve();
+      } catch(Exception e) { call.reject("Update konnte nicht gestartet werden."); }
+    });
+  }
+  @PluginMethod public void updatePermission(PluginCall call) {
+    try {
+      getActivity().startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+          Uri.parse("package:" + getContext().getPackageName())));
+      call.resolve();
+    } catch(Exception e) { call.reject("Installationsfreigabe nicht verfügbar."); }
+  }
   @PluginMethod public void openUpdates(PluginCall call) {
     getActivity().runOnUiThread(()->{
       try{getActivity().startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://github.com/Vadergit/Dynoforce_Event_Website/releases")));call.resolve();}
