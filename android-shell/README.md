@@ -8,16 +8,22 @@ Open GitHub Actions → Android Event APK → latest successful run → Artifact
 
 ## Local development
 
-Requirements: Node 22, JDK 21, Android SDK 35/Android Studio, internet for dependencies and game assets during the build.
+Requirements: Google Chrome (for the connection test), Node 22, JDK 21, Android SDK 35/Android Studio, internet for dependencies and game assets during the build.
 
 ```sh
 npm ci
 cd android-shell
-npm install
+npm ci
 npm run apk
 ```
 
 APK: `android/app/build/outputs/apk/debug/app-debug.apk`. For Android Studio: `npm run sync`, then open the generated `android` project. No separate UI codebase is necessary.
+
+## Connection checks
+
+Both `npm run sync` and `npm run apk` run the browser check against the packaged UI with simulated Bluetooth. Run `npm run test:connection` to repeat it after bundling.
+
+Before deploying to a stand, start with the grip off. Confirm that both game and measurement entry show the illustrated USB button instructions. Switch the grip on and verify that the selected flow resumes. Leave it unused for 15 minutes and verify shutdown, an unobstructed home screen, help after tapping Play or Measure, and reconnection on the physical tablet.
 
 ## First setup on the tablet
 

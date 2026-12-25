@@ -404,7 +404,11 @@ function processStartGate(now) {
   const inReadyZone = ratio >= READY_MIN && ratio <= READY_MAX;
   if (!inReadyZone) {
     runtime.readySince = 0;
-    setOverlay(START_TITLE, START_HINT, true);
+    if (ratio > READY_MAX && runtime.root.hasAttribute("data-start-guidance")) {
+      setOverlay("Zu viel Kraft!", "Lass langsam nach, bis du wieder im grünen Bereich bist. Dann kurz halten.", true);
+    } else {
+      setOverlay(START_TITLE, START_HINT, true);
+    }
     return;
   }
 

@@ -3,7 +3,7 @@ on:
   push:
     branches: [main]
     tags: ['android-v*']
-    paths: ['v2/**','app/**','public/**','android-shell/**','package*.json','.github/workflows/android-event.yml']
+    paths: ['v2/**','tests/**','app/**','public/**','android-shell/**','package*.json','.github/workflows/android-event.yml']
   workflow_dispatch:
 permissions:
   contents: write
@@ -23,8 +23,8 @@ jobs:
           java-version: '21'
       - name: Install web dependencies
         run: npm ci
-      - name: Test ranking logic
-        run: node --test tests/v2-game-rankings.test.mjs tests/v2-outbox.test.mjs tests/grip-packet.test.mjs
+      - name: Test event logic and grip handling
+        run: node --test tests/*.test.mjs
       - name: Version
         shell: bash
         run: |
@@ -35,7 +35,7 @@ jobs:
       - name: Prepare native shell and bundle assets
         working-directory: android-shell
         run: |
-          npm install --no-audit --no-fund
+          npm ci --no-audit --no-fund
           npm run bundle:web
           npx cap add android
           node configure-native.mjs

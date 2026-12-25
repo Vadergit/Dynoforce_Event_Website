@@ -1368,6 +1368,15 @@ main:has(.prepare) {
   font-size: clamp(14px, 4.2cqmin, 36px);
   box-shadow: 0 8px 32px #0005;
 }
+.playing .direction-warning {
+  color: var(--gold);
+  font-size: 1.35em;
+  line-height: 1.2;
+  text-wrap: balance;
+}
+.playing .direction-warning:not([hidden]) ~ #eventGameOverlayTitle {
+  display: none;
+}
 .playing #eventGameOverlayTitle {
   font-size: 1.5em;
   line-height: 1.15;
@@ -1821,3 +1830,15 @@ main:has(.rankings-page) > #back {
   .live-panel figure { border: 0; padding: 0; }
   #force-chart { height: 23dvh; }
 }
+
+.live-reading #tip.wrong-force,
+.playing .force-panel .direction-warning {
+  background: var(--gold);
+  color: var(--ink);
+  font-weight: 800;
+  border-radius: 14px;
+  padding: .55em .65em;
+  text-align: center;
+}
+.live-reading #tip.wrong-force { display: grid; align-items: center; }
+.playing .force-panel .direction-warning { font-size: 1em; }

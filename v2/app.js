@@ -1,3 +1,4 @@
+import { wrongDirection, directionWarning } from "./force-direction.js";
 import { forceChart } from "./force-chart.js";
 import { eventId, localGames } from "./rankings.js";
 import { gameRankingsMarkup, gameRows, isGameRecord, compareGame, impulseFormat, boardKey } from "./game-rankings.js";
@@ -14,7 +15,7 @@ let reconnectTimer, activeScan, connectingGrip = false;
 const privacyUrl = new URL("../#/privacy/" + eventId, location.href).href;
 let gender = "",
   publish = false,
-  pending = false,
+  pending = null,
   resultClock;
 
 const $ = (selector) => document.querySelector(selector);
@@ -106,7 +107,7 @@ function show(next, html, back) {
   releasePageListeners?.();
   releasePageListeners = null;
   clearInterval(resultClock);
-  pending = false;
+  pending = null;
   engine?.stop();
   engine = null;
   lastForce = 0;
@@ -164,11 +165,8 @@ function home() {
   );
   QRCode.toCanvas($("#ranking canvas"), native?new URL("#/e/"+eventId,publicOrigin).href:leaderboard, { scale: 5, margin: 4 });
   $("#ranking").onclick = showRankings;
-  $("#play").onclick = selectGame;
-  $("#measure").onclick = () => {
-    game = false;
-    prepare();
-  };
+  $("#play").onclick = () => withGrip(selectGame);
+  $("#measure").onclick = () => withGrip(prepare);
 }
 
 function showRankings() {
@@ -360,17 +358,18 @@ function choose() {
   $("#pull").onclick = () => start(true);
   $("#push").onclick = () => start(false);
 }
+function withGrip(next) {
+  if (disconnect) return next();
+  pending = next;
+  connection();
+}
 function start(out) {
   pull = out;
-  if (disconnect) begin();
-  else {
-    if (page === "result") choose();
-    pending = true;
-    connection();
-  }
+  if (!disconnect && page === "result") choose();
+  withGrip(begin);
 }
 dialog.oncancel = () => {
-  pending = false;
+  pending = null;
 };
 
 function begin() {
@@ -427,7 +426,7 @@ function live() {
     <div class="board live-panel"><div class="live-reading"><b id="status"></b>
       <output>0,0 kg</output>
       <div class="track"><div id="bar"></div><div id="marker"></div></div>
-      <p id="tip">${action()}</p>
+      <p id="tip" role="status">${action()}</p>
       </div>
       <figure><figcaption>Kraftverlauf <span>kg</span></figcaption>
         <canvas id="force-chart" role="img" aria-label="Kraft in Kilogramm über die Zeit in Sekunden"></canvas>
@@ -464,7 +463,10 @@ function live() {
         }
       } else released = null;
     }
-    tip.textContent = value <= -2 ? "Andere Richtung! " + action() : hint;
+    const wrong = wrongDirection(value);
+    const message = wrong ? directionWarning(pull) : hint;
+    tip.classList.toggle("wrong-force", wrong);
+    if (tip.textContent !== message) tip.textContent = message;
     frame = requestAnimationFrame(update);
   }
   frame = requestAnimationFrame(update);
@@ -669,8 +671,8 @@ function connection(message) {
       ? "Der Griff ist verbunden."
       : supported
         ? native?.hasRemembered()
-          ? "Schalte den DynoGrip ein. Bekannte Griffe verbinden sich automatisch. Für einen neuen Griff tippe auf „Bluetooth verbinden“."
-          : "Tippe auf „Bluetooth verbinden“ und wähle „DynoGrip“ aus der Liste."
+          ? "Schalte den DynoGrip ein. Bekannte Griffe verbinden sich automatisch. Sonst tippe auf „Bluetooth verbinden“ und wähle deinen Griff."
+          : "Schalte den DynoGrip ein. Tippe auf „Bluetooth verbinden“ und wähle deinen Griff."
         : "Öffne die Seite in Chrome auf dem Android-Tablet, um den Griff zu verbinden.");
   $("#pair").hidden = !supported;
   $("#pair").textContent = disconnect ? (native ? "DynoGrip ausschalten" : "Trennen") : "Bluetooth verbinden";
@@ -682,7 +684,11 @@ function setConnected(stop) {
   force = 0;
   $("#connect span").textContent = stop ? "Verbunden" : "Bluetooth verbinden";
   $("#connect").classList.toggle("connected", !!stop);
-  if (stop && pending && page === "choose") begin();
+  if (stop && pending) {
+    const next = pending;
+    pending = null;
+    next();
+  }
   else if (!stop && ["count", "live", "playing"].includes(page))
     choose();
 }
@@ -753,7 +759,7 @@ async function pairGrip(remembered) {
         setConnected(null);
         scheduleReconnect();
         if (poweredOff === true) return;
-        if (lost && page !== "result")
+        if (lost && ["games", "prepare", "choose"].includes(page))
           connection(native?"Verbindung getrennt. Automatische Wiederverbindung läuft …":"Die Verbindung wurde getrennt. Verbinde den Griff erneut.");
       },
       {remembered},
@@ -761,7 +767,10 @@ async function pairGrip(remembered) {
     dialog.close();
     setConnected(stop);
   } catch (error) {
-    if(remembered){return;}
+    if(remembered){
+      if(dialog.open) connection("Noch keine Verbindung. Schalte den Griff ein oder tippe auf „Bluetooth verbinden“.");
+      return;
+    }
     dialog.close();
     if (error.name === "NotFoundError")
       connection(
@@ -779,7 +788,7 @@ async function pairGrip(remembered) {
 }
 $("#connect").onclick = () => connection();
 $("#close").onclick = () => {
-  pending = false;
+  pending = null;
   dialog.close();
 };
 $("#home").onclick = home;

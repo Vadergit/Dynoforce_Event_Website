@@ -1,3 +1,4 @@
+import { wrongDirection, directionWarning } from "./force-direction.js";
 import {
   bindEventGames,
   updateEventGamesForce,
@@ -59,6 +60,7 @@ export function previews() {
 }
 export function playGame(root, id, pull, onFinish) {
   const arena = root.querySelector(".arena");
+  root.setAttribute("data-start-guidance", "");
   mount(arena, id, root);
   const find = (selector) => arena.querySelector(selector);
   const presets = find(".event-game-presets");
@@ -90,12 +92,20 @@ export function playGame(root, id, pull, onFinish) {
   presets.querySelector("span").textContent = "Maximale Kraft im Spiel";
   const overlay = find("#eventGameOverlay");
   const overlayMessage = find(".event-game-overlay-message");
+  const warning = document.createElement("strong");
+  warning.className = "direction-warning";
+  warning.setAttribute("role", "alert");
+  warning.hidden = true;
+  warning.textContent = directionWarning(pull);
+  overlayMessage.prepend(warning);
   const hint = root.querySelector(".gameHint");
   const config = games[id];
   find("canvas").setAttribute("aria-label", config[0] + " Spielfeld");
   find(".event-game-canvas-wrap").style.removeProperty("max-width");
   hint.textContent = config[2];
   function update(value) {
+    const wrong = wrongDirection(value);
+    if (warning.hidden === wrong) warning.hidden = !wrong;
     const kg = Math.max(0, value);
     updateEventGamesForce({
       force: kg,
@@ -111,7 +121,7 @@ export function playGame(root, id, pull, onFinish) {
       if (cue.textContent !== help) cue.textContent = help;
     }
     const tip =
-      value < -1
+      wrong
         ? pull
           ? "Zieh die Hände auseinander."
           : "Drück die Hände zusammen."
@@ -128,8 +138,13 @@ export function playGame(root, id, pull, onFinish) {
     running = active;
     root.classList.toggle("running", active);
     // Reuse the engine's actual live meter; do not duplicate its start threshold.
-    if (active && meter.parentNode !== panel) panel.prepend(meter);
-    if (!active && meter.parentNode !== overlayMessage) overlayMessage.append(meter);
+    if (active && meter.parentNode !== panel) {
+      panel.prepend(meter, warning);
+    }
+    if (!active && meter.parentNode !== overlayMessage) {
+      overlayMessage.prepend(warning);
+      overlayMessage.append(meter);
+    }
     presets.hidden = active;
     cue.textContent = active
       ? ""
