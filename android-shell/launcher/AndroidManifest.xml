@@ -1,0 +1,16 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="ch.dynoforce.stand" android:versionCode="1" android:versionName="1.0">
+    <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35" />
+    <queries><package android:name="ch.dynoforce.event" /></queries>
+    <application android:allowBackup="false" android:label="DynoForce Start"
+        android:icon="@drawable/event_icon" android:theme="@android:style/Theme.Material.Light.NoActionBar">
+        <activity android:name=".StandActivity" android:exported="true"
+            android:launchMode="singleTask" android:excludeFromRecents="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.HOME" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

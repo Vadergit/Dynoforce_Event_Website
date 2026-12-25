@@ -64,3 +64,9 @@ Publish only tested, non-debuggable release APKs with the same signing certifica
 The existing Lenovo pilot uses the original local Android debug signing identity to preserve app data, even though the APK is built in release mode. Keep this key private and backed up separately. Do not replace it with a new key or a CI-generated debug key. For a new fleet use a dedicated release identity from the first installation.
 
 For subsequent pilot releases on the signing Mac, install the project dependencies, configure the four signing environment variables used by Gradle, and authenticate the GitHub CLI. Use an absolute keystore path for EVENT_ANDROID_KEYSTORE. With the tested commit pushed to codex/event-v2, run `bash android-shell/publish-pilot.sh N` for a build-only check. Add `--publish` to build and release. The script checks the pilot signing certificate and version before publication. Use a new N each time. GRADLE_BIN can point to a local Gradle installation.
+
+## Lenovo stand launcher
+
+For unattended recovery after APK replacement, use the dedicated home app on this tablet. The launcher has no requested permissions. It only starts the installed Event activity when its own home window gains focus. It waits during replacement and offers a retry button after a startup failure. The event app alone stays responsible for updates.
+
+With the same signing environment as above and the web assets prepared, run `bash android-shell/launcher/build.sh`. Install `android-shell/android/stand/DynoForce-Start.apk` once. Select **DynoForce Start** as the Android home app. Keep it installed across Event upgrades. To revert, select Lenovo Launcher under Settings → Apps → Default apps → Home app. Keep the launcher signing key for any future launcher upgrade.
