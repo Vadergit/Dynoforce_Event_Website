@@ -41,13 +41,26 @@ In Android Settings → Apps → Default apps → Home app, select DynoForce Eve
 
 ## Stable signing and updates
 
-Create a dedicated private signing keystore and configure these GitHub Actions repository secrets:
-- EVENT_ANDROID_KEYSTORE_BASE64
+Run the Android Event APK workflow on the current `codex/event-v2` branch from any computer with GitHub CLI access to this repository. After committing, reviewing and pushing changes, choose an unused version code N higher than the latest Android release. Replace N in the commands below.
+
+```sh
+# Build, sign and verify without updating tablets
+gh workflow run android-event.yml --ref codex/event-v2 -f version=N -f publish=false
+
+# Rebuild and publish to tablets after verifying the tested branch head
+gh workflow run android-event.yml --ref codex/event-v2 -f version=N -f publish=true
+```
+
+Use `gh run list -w android-event.yml` and `gh run watch RUN_ID` to monitor. The workflow creates the tag and release only when publication is selected. Branch pushes and manual tag pushes on this workflow revision do not publish. The default branch has an older workflow. Always select `codex/event-v2` explicitly. Both unsigned and signed build artifacts are retained for one day and can be downloaded by users with read access. Never include confidential data in the application.
+
+The GitHub Actions environment `android-event-signing` allows only the branch `codex/event-v2`. Restrict write access to trusted maintainers and review workflow changes before pushing. The isolated signing job uses these environment secrets:
+
+- EVENT_ANDROID_KEYSTORE_BASE64 (base64 of the encrypted PKCS12 file)
 - EVENT_ANDROID_STORE_PASSWORD
 - EVENT_ANDROID_KEY_ALIAS
 - EVENT_ANDROID_KEY_PASSWORD
 
-Keep the keystore backup safe. Do not share or commit the key or credentials. Once configured, builds generate a signed APK and AAB. Release tags `android-v<N>` with a monotonically increasing integer version code publish APK/AAB assets to Releases. The settings screen provides a manual update check and a shortcut to the per-app Android installation permission. Play Store distribution requires a separate Play Console setup and review.
+Keep the original encrypted backup and a separately stored password for disaster recovery. GitHub Secrets cannot be downloaded as a backup. Never commit credentials. The signing job checks the Lenovo certificate fingerprint, package, version and release flag. The publishing job has no signing secrets. Google Play distribution requires a separate Play Console setup and review.
 
 ## Scope
 
@@ -63,7 +76,7 @@ Publish only tested, non-debuggable release APKs with the same signing certifica
 
 The existing Lenovo pilot uses the original local Android debug signing identity to preserve app data, even though the APK is built in release mode. Keep this key private and backed up separately. Do not replace it with a new key or a CI-generated debug key. For a new fleet use a dedicated release identity from the first installation.
 
-For subsequent pilot releases on the signing Mac, install the project dependencies, configure the four signing environment variables used by Gradle, and authenticate the GitHub CLI. Use an absolute keystore path for EVENT_ANDROID_KEYSTORE. With the tested commit pushed to codex/event-v2, run `bash android-shell/publish-pilot.sh N` for a build-only check. Add `--publish` to build and release. The script checks the pilot signing certificate and version before publication. Use a new N each time. GRADLE_BIN can point to a local Gradle installation.
+For local fallback releases on the signing Mac, install the project dependencies, configure the four signing environment variables used by Gradle, and authenticate the GitHub CLI. Use an absolute keystore path for EVENT_ANDROID_KEYSTORE. With the tested commit pushed to codex/event-v2, run `bash android-shell/publish-pilot.sh N` for a build-only check. Add `--publish` to build and release. The script checks the pilot signing certificate and version before publication. Use a new N each time. GRADLE_BIN can point to a local Gradle installation.
 
 ## Lenovo stand launcher
 
