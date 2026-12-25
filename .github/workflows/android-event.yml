@@ -1,94 +1,120 @@
 name: Android Event APK
 on:
-  push:
-    branches: [main]
-    tags: ['android-v*']
-    paths: ['v2/**','tests/**','app/**','public/**','android-shell/**','package*.json','.github/workflows/android-event.yml']
   workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version code N for 1.0.N'
+        required: true
+        type: string
+      publish:
+        description: 'Publish this update to tablets'
+        type: boolean
+        default: false
 permissions:
-  contents: write
+  contents: read
+concurrency:
+  group: android-event-release
+  cancel-in-progress: false
+env:
+  ANDROID_VERSION_CODE: ${{ inputs.version }}
 jobs:
-  release-source:
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    outputs:
-      build: ${{ steps.source.outputs.build }}
-    steps:
-      - id: source
-        name: Skip a second publication of a locally signed pilot release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          if [[ "$GITHUB_REF_TYPE" == tag ]] && gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo "build=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "build=true" >> "$GITHUB_OUTPUT"
-          fi
   build:
-    needs: release-source
-    if: needs.release-source.outputs.build == 'true'
+    if: github.ref == 'refs/heads/codex/event-v2'
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - name: Validate version
+        run: |
+          [[ "$ANDROID_VERSION_CODE" =~ ^[1-9][0-9]{0,8}$ ]]
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: 22
-          cache: npm
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
         with:
           distribution: temurin
-          java-version: '21'
-      - name: Install web dependencies
-        run: npm ci
-      - name: Test event logic and grip handling
-        run: node --test tests/*.test.mjs
-      - name: Version
-        shell: bash
-        run: |
-          code="${GITHUB_RUN_NUMBER}"
-          if [[ "$GITHUB_REF_TYPE" == tag ]]; then code="${GITHUB_REF_NAME#android-v}"; fi
-          [[ "$code" =~ ^[0-9]+$ ]]
-          echo "ANDROID_VERSION_CODE=$code" >> "$GITHUB_ENV"
-      - name: Prepare native shell and bundle assets
-        working-directory: android-shell
+          java-version: 21
+      - run: npm ci && node --test tests/*.test.mjs
+      - working-directory: android-shell
         run: |
           npm ci --no-audit --no-fund
-          npm run bundle:web
-          npx cap add android
-          node configure-native.mjs
-          npx cap sync android
-      - name: Build APK
-        working-directory: android-shell/android
-        env:
-          EVENT_ANDROID_KEYSTORE_BASE64: ${{ secrets.EVENT_ANDROID_KEYSTORE_BASE64 }}
-          EVENT_ANDROID_STORE_PASSWORD: ${{ secrets.EVENT_ANDROID_STORE_PASSWORD }}
-          EVENT_ANDROID_KEY_ALIAS: ${{ secrets.EVENT_ANDROID_KEY_ALIAS }}
-          EVENT_ANDROID_KEY_PASSWORD: ${{ secrets.EVENT_ANDROID_KEY_PASSWORD }}
-        shell: bash
-        run: |
-          if [[ -n "$EVENT_ANDROID_KEYSTORE_BASE64" ]]; then
-            export EVENT_ANDROID_KEYSTORE="$RUNNER_TEMP/event-signing.jks"
-            trap 'rm -f "$EVENT_ANDROID_KEYSTORE"' EXIT
-            printf '%s' "$EVENT_ANDROID_KEYSTORE_BASE64" | base64 -d > "$EVENT_ANDROID_KEYSTORE"
-            ./gradlew assembleRelease bundleRelease --no-daemon
-            mkdir -p "$GITHUB_WORKSPACE/android-shell/output"
-            cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/android-shell/output/DynoForce-Event.apk"
-            cp app/build/outputs/bundle/release/app-release.aab "$GITHUB_WORKSPACE/android-shell/output/DynoForce-Event.aab"
-          else
-            if [[ "$GITHUB_REF_TYPE" == tag ]]; then echo "Signing secrets required for tagged release"; exit 1; fi
-            ./gradlew assembleDebug --no-daemon
-            mkdir -p "$GITHUB_WORKSPACE/android-shell/output"
-            cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/android-shell/output/DynoForce-Event-debug.apk"
-          fi
-      - uses: actions/upload-artifact@v4
+          npm run sync
+          cd android
+          ./gradlew assembleRelease bundleRelease --no-daemon
+          mkdir "$RUNNER_TEMP/unsigned"
+          cp app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/unsigned/event.apk"
+          cp app/build/outputs/bundle/release/app-release.aab "$RUNNER_TEMP/unsigned/event.aab"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: DynoForce-Event-Android-${{ env.ANDROID_VERSION_CODE }}
-          path: android-shell/output/*
+          name: unsigned
+          path: ${{ runner.temp }}/unsigned/
           if-no-files-found: error
-      - name: Publish signed Android release
-        if: startsWith(github.ref, 'refs/tags/android-v')
+          retention-days: 1
+  sign:
+    needs: build
+    environment: android-event-signing
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: unsigned
+      - name: Sign with the existing tablet identity
+        env:
+          STORE: ${{ secrets.EVENT_ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASS: ${{ secrets.EVENT_ANDROID_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.EVENT_ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.EVENT_ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          key=$(mktemp "$RUNNER_TEMP/event.XXXXXXXX")
+          trap 'unlink "$key"' EXIT
+          printf %s "$STORE" | base64 -d > "$key"
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          "$tools/zipalign" -P 16 4 event.apk aligned.apk
+          "$tools/apksigner" sign --ks "$key" --ks-key-alias "$KEY_ALIAS" --ks-pass env:STORE_PASS --key-pass env:KEY_PASS --out DynoForce-Event.apk aligned.apk
+          jarsigner -keystore "$key" -storepass:env STORE_PASS -keypass:env KEY_PASS -signedjar DynoForce-Event.aab event.aab "$KEY_ALIAS"
+      - name: Verify signature, app ID and release version
+        run: |
+          set -euo pipefail
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          cert=$("$tools/apksigner" verify --print-certs DynoForce-Event.apk)
+          grep -Fx 'Signer #1 certificate SHA-256 digest: 760c62f8098c5d84c4dc35557d4711386ffd5734ab2f964545599057d335068e' <<<"$cert"
+          info=$("$tools/aapt" dump badging DynoForce-Event.apk)
+          grep "^package: name='ch.dynoforce.event' versionCode='$ANDROID_VERSION_CODE' versionName='1.0.$ANDROID_VERSION_CODE'" <<<"$info"
+          if grep -q '^application-debuggable' <<<"$info"; then exit 1; fi
+          jarsigner -verify DynoForce-Event.aab
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: signed
+          path: |
+            DynoForce-Event.apk
+            DynoForce-Event.aab
+          if-no-files-found: error
+          retention-days: 1
+  publish:
+    if: inputs.publish
+    needs: sign
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: signed
+      - name: Publish only a newer version from the current branch head
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" android-shell/output/DynoForce-Event.apk android-shell/output/DynoForce-Event.aab --title "DynoForce Event Android $GITHUB_REF_NAME" --generate-notes
+        run: |
+          set -euo pipefail
+          repo="$GITHUB_REPOSITORY"
+          [[ "$(gh api "repos/$repo/git/ref/heads/codex/event-v2" --jq .object.sha)" == "$GITHUB_SHA" ]]
+          latest=$(gh api --paginate "repos/$repo/releases?per_page=100" --jq '.[].tag_name' | sed -nE 's/^android-v([0-9]+)$/\1/p' | sort -n | tail -1)
+          [[ -n "$latest" ]] && (( ANDROID_VERSION_CODE > latest )) || exit 1
+          tag="android-v$ANDROID_VERSION_CODE"
+          tags=$(gh api "repos/$repo/git/matching-refs/tags/$tag" --jq '.[].ref')
+          if grep -Fxq "refs/tags/$tag" <<<"$tags"; then exit 1; fi
+          gh release create "$tag" DynoForce-Event.apk DynoForce-Event.aab --repo "$repo" --target "$GITHUB_SHA" --title "DynoForce Event 1.0.$ANDROID_VERSION_CODE" --generate-notes
