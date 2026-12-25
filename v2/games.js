@@ -57,7 +57,7 @@ export function previews() {
     },
   };
 }
-export function playGame(root, id, demo, pull, onFinish) {
+export function playGame(root, id, pull, onFinish) {
   const arena = root.querySelector(".arena");
   mount(arena, id, root);
   const find = (selector) => arena.querySelector(selector);
@@ -87,17 +87,14 @@ export function playGame(root, id, demo, pull, onFinish) {
   const scores = new MutationObserver(updateRecord);
   scores.observe(score, { childList: true });
   updateRecord();
-  if (demo) details.append(root.querySelector(".sim"));
   presets.querySelector("span").textContent = "Maximale Kraft im Spiel";
   const overlay = find("#eventGameOverlay");
   const overlayMessage = find(".event-game-overlay-message");
-  const slider = root.querySelector("input");
   const hint = root.querySelector(".gameHint");
   const config = games[id];
   find("canvas").setAttribute("aria-label", config[0] + " Spielfeld");
   find(".event-game-canvas-wrap").style.removeProperty("max-width");
   hint.textContent = config[2];
-  let limit = Number(presets.querySelector(".is-selected").dataset.gamePreset);
   function update(value) {
     const kg = Math.max(0, value);
     updateEventGamesForce({
@@ -137,10 +134,6 @@ export function playGame(root, id, demo, pull, onFinish) {
     cue.textContent = active
       ? ""
       : "Zum Start die Kraft im grünen Feld halten.";
-    if (demo) {
-      slider.max = limit;
-      update(Number(slider.value));
-    }
   }
   // The original engine switches its overlay on when a round finishes.
   const observer = new MutationObserver(sync);
@@ -148,12 +141,9 @@ export function playGame(root, id, demo, pull, onFinish) {
   presets.addEventListener("click", (event) => {
     const preset = event.target.closest("[data-game-preset]");
     if (preset) {
-      limit = Number(preset.dataset.gamePreset);
-      if (demo) slider.value = 0;
       sync();
     }
   });
-  if (demo) slider.oninput = () => update(Number(slider.value));
   sync();
   return {
     update,

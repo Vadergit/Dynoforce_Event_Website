@@ -18,7 +18,7 @@ let html=await readFile(page,"utf8");
 html=html.replace("</head>",'<script src="./android-bridge.js"></script></head>');
 await writeFile(page,html);
 // Bundle every asset used by the V2 games. Fail the build instead of silently shipping missing assets.
-const sounds=["shared_game_start_01.wav","shared_game_start_02.wav","flappy_agitated_bird_01.wav","flappy_point_up_01.wav","shared_game_over_01.wav","shared_point_01.wav","squirrel_rush_jump_01.wav","squirrel_rush_boost_01.wav","squirrel_rush_fall_01.wav"];
+const sounds=["shared_game_start_01.wav","shared_game_start_02.wav","flappy_agitated_bird_01.wav","flappy_point_up_01.wav","shared_game_over_01.wav","shared_point_01.wav","squirrel_rush_jump_01.wav","squirrel_rush_jump_02.wav","squirrel_rush_fall_01.wav"];
 const assets=[...sounds.map(s=>"sounds/"+s),"squirrel/forest-run-seamless-v2.png",...["log","moss","branches","rock","autumn"].flatMap(t=>["top","middle","bottom"].map(p=>"squirrel/platforms/"+t+"-"+p+".png"))];
 await Promise.all(assets.map(async asset=>{
  const destination=path.join(www,"1v1-assets",asset);

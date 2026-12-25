@@ -25,6 +25,8 @@ const GAME_CONFIG = {
 };
 
 const PRESETS = [5, 10, 20, 30];
+const START_TITLE = "Kraft langsam erhöhen";
+const START_HINT = "Kurz im grünen Bereich halten. Das Spiel startet automatisch.";
 const READY_MIN = 0.42;
 const READY_MAX = 0.58;
 const READY_HOLD_MS = 180;
@@ -264,8 +266,8 @@ function mountActiveGame() {
             <canvas id="eventGameCanvas" width="${spec.width * spec.pixelScale}" height="${spec.height * spec.pixelScale}" aria-label="${escaped(config.title)} Spielfeld"></canvas>
             <div class="event-game-overlay ${runtime.connected ? "show-settings" : "is-connect-prompt"}" id="eventGameOverlay" ${runtime.connected ? "" : `role="button" tabindex="0" aria-label="DynoGrip verbinden"`}>
               <div class="event-game-overlay-message">
-                <strong id="eventGameOverlayTitle">${runtime.connected ? "Bereit zum Start" : "DynoGrip verbinden"}</strong>
-                <span id="eventGameOverlayText">${runtime.connected ? "Bring deine Kraft in den grünen Bereich. Das Spiel startet automatisch." : "Hier tippen, um den DynoGrip zu verbinden."}</span>
+                <strong id="eventGameOverlayTitle">${runtime.connected ? START_TITLE : "DynoGrip verbinden"}</strong>
+                <span id="eventGameOverlayText">${runtime.connected ? START_HINT : "Hier tippen, um den DynoGrip zu verbinden."}</span>
               </div>
               <div class="event-game-overlay-settings" aria-label="Spieleinstellungen">
                 <div class="event-game-live-force">
@@ -302,10 +304,13 @@ function mountActiveGame() {
   runtime.ctx = runtime.canvas?.getContext("2d") || null;
   runtime.ctx?.setTransform(spec.pixelScale * spec.contextScaleX, 0, 0, spec.pixelScale, 0, 0);
 
-  arena.querySelectorAll("[data-game-preset]").forEach((button) => {
+  // V2 moves these controls to the side panel after the arena is mounted.
+  const presetButtons = arena.querySelectorAll("[data-game-preset]");
+  presetButtons.forEach((button) => {
     button.addEventListener("click", () => {
       runtime.preset = Number(button.dataset.gamePreset || 10);
-      arena.querySelectorAll("[data-game-preset]").forEach((item) => item.classList.toggle("is-selected", item === button));
+      presetButtons.forEach((item) => item.classList.toggle("is-selected", item === button));
+      updateForceUi();
       resetCurrentGame();
     });
   });
@@ -331,8 +336,8 @@ function resetCurrentGame() {
   runtime.game = createGameState(runtime.activeGame);
   setScore(0);
   setOverlay(
-    runtime.connected ? "Bereit zum Start" : "DynoGrip verbinden",
-    runtime.connected ? "Bring deine Kraft in den grünen Bereich. Das Spiel startet automatisch." : "Hier tippen, um den DynoGrip zu verbinden.",
+    runtime.connected ? START_TITLE : "DynoGrip verbinden",
+    runtime.connected ? START_HINT : "Hier tippen, um den DynoGrip zu verbinden.",
     true,
   );
 }
@@ -387,7 +392,7 @@ function processStartGate(now) {
     if (runtime.force < 2) {
       runtime.requiresRelease = false;
       runtime.phase = "ready";
-      setOverlay("Bereit zum Start", "Bring deine Kraft in den grünen Bereich. Danach startet das Spiel automatisch.", true);
+      setOverlay(START_TITLE, START_HINT, true);
     } else {
       setOverlay("Bereit für die nächste Runde", "Löse den DynoGrip kurz, bis die Kraft unter 2 kg fällt.", true);
     }
@@ -399,7 +404,7 @@ function processStartGate(now) {
   const inReadyZone = ratio >= READY_MIN && ratio <= READY_MAX;
   if (!inReadyZone) {
     runtime.readySince = 0;
-    setOverlay("Bereit zum Start", "Bring deine Kraft in den grünen Bereich. Danach startet das Spiel automatisch.", true);
+    setOverlay(START_TITLE, START_HINT, true);
     return;
   }
 

@@ -18,6 +18,17 @@ if(!xml.includes('android.permission.BLUETOOTH_SCAN'))xml=xml.replace("</manifes
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" android:maxSdkVersion="30" />
     <uses-feature android:name="android.hardware.bluetooth_le" android:required="true" />
 </manifest>`);
+// Android launches the selected HOME activity at startup and on Home presses.
+if(!xml.includes('android.intent.category.HOME')){
+  const main=/(<activity\b[^>]*android:name="(?:ch\.dynoforce\.event)?\.MainActivity"[^>]*>)/;
+  if(!main.test(xml))throw Error("MainActivity missing from Android manifest");
+  xml=xml.replace(main,`$1
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.HOME" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>`);
+}
 await writeFile(manifest,xml);
 const drawable=path.join(app,"src/main/res/drawable");await mkdir(drawable,{recursive:true});
 await cp(path.join(dir,"www/dynoforce-icon.png"),path.join(drawable,"event_icon.png"));

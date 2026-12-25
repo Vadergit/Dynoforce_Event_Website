@@ -6,6 +6,7 @@ import {
   query,
   onSnapshot,
   getDocsFromServer,
+  getDocFromServer,
   runTransaction,
   serverTimestamp,
   increment,
@@ -14,7 +15,8 @@ import { eventId, dayKey, keyOf, standings, bestUpdate } from "./rankings.js";
 
 import { addGameRecord, isGameRecord, gameRows } from "./game-rankings.js";
 import { createOutbox } from "./outbox.js";
-import { onAuthStateChanged, signInWithEmailAndPassword, signOut } from "firebase/auth";
+import { initializeApp, deleteApp } from "firebase/app";
+import { initializeAuth, inMemoryPersistence, updateCurrentUser, onAuthStateChanged, signInWithEmailAndPassword, signOut } from "firebase/auth";
 
 const eventRef = doc(db, "events", eventId);
 const results = collection(db, "results");
@@ -306,13 +308,19 @@ export async function saveGameRecord(request){
   return localGameBoards();
 }
 
-export async function androidLogin(email,password) {
-  await signInWithEmailAndPassword(auth,email,password);
-  return authorized();
-}
-export async function androidAccount() {
-  await auth.authStateReady();
-  return {email:auth.currentUser?.email||"",allowed:await authorized()};
+// Verify fresh credentials separately so failed attempts cannot replace the event session.
+export async function androidLogin(email,password,stillOpen) {
+  const app=initializeApp(auth.app.options,"settings-"+crypto.randomUUID());
+  try {
+    const temporary=initializeAuth(app,{persistence:inMemoryPersistence});
+    const {user}=await signInWithEmailAndPassword(temporary,email,password);
+    const event=await getDocFromServer(eventRef);
+    if(!stillOpen() || !allowed(event.data(),user.uid))return false;
+    await updateCurrentUser(auth,user);
+    return stillOpen() && auth.currentUser?.uid===user.uid;
+  } finally {
+    await deleteApp(app);
+  }
 }
 export async function androidLogout() {
   if(ownedQueue().length)throw Error("Bitte zuerst alle Resultate synchronisieren.");

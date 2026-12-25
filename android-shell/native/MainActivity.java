@@ -7,6 +7,9 @@ public class MainActivity extends BridgeActivity {
     registerPlugin(EventDevicePlugin.class);
     super.onCreate(state);
     getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+    if (android.os.Build.VERSION.SDK_INT >= 26) {
+      getBridge().getWebView().setImportantForAutofill(android.view.View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
+    }
     EventDevicePlugin.fullscreen(this,true);
   }
 }

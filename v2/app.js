@@ -1,3 +1,4 @@
+import { forceChart } from "./force-chart.js";
 import { eventId, localGames } from "./rankings.js";
 import { gameRankingsMarkup, gameRows, isGameRecord, compareGame, impulseFormat, boardKey } from "./game-rankings.js";
 import QRCode from "qrcode";
@@ -9,7 +10,7 @@ import { connect } from "./grip.js";
 const eventService = () => import("./event.js");
 const native = window.DynoAndroid;
 const publicOrigin = "https://event.dynoforce.ch/";
-let nativeFullscreen = true, reconnectTimer, reconnectAttempt = 0, connectingGrip = false;
+let reconnectTimer, activeScan, connectingGrip = false;
 const privacyUrl = new URL("../#/privacy/" + eventId, location.href).href;
 let gender = "",
   publish = false,
@@ -19,7 +20,7 @@ let gender = "",
 const $ = (selector) => document.querySelector(selector);
 const main = $("main");
 const dialog = $("dialog");
-let engine, page, game, pull, name, warm, demo, disconnect;
+let engine, page, game, pull, name, warm, disconnect;
 let force = 0,
   idle,
   frame,
@@ -113,7 +114,7 @@ function show(next, html, back) {
   cancelAnimationFrame(frame);
   sample = null;
   page = next;
-  $("#full").hidden = page !== "home" || (!native && !document.fullscreenEnabled);
+  $("#full").hidden = page !== "home" || !!native || !document.fullscreenEnabled;
   $("#android-settings").hidden = !native || page !== "home";
   $("#connect").disabled = ["count", "live", "playing", "result", "record-entry"].includes(
     page,
@@ -139,8 +140,7 @@ function home() {
   dialog.close();
   game = null;
   name = "";
-  if (demo) force = 0;
-  warm = demo = false;
+  warm = false;
   gender = "";
   publish = false;
   localGames.cleanupLegacy();
@@ -232,8 +232,6 @@ function selectGame() {
   name = "";
   void refreshGameBoards();
   game = null;
-  if (demo) force = 0;
-  demo = false;
   show(
     "games",
     `<h1>Was möchtest du spielen?</h1>
@@ -342,9 +340,8 @@ function prepare() {
 function choose() {
   show(
     "choose",
-    `<div class="choice-heading"><h1>Wie möchtest du ${game ? "spielen" : "messen"}?</h1>
+    `<div class="choice-heading${game ? " game-heading" : ""}"><h1>Wie möchtest du ${game ? "spielen" : "messen"}?</h1>
     <p>Nimm den DynoGrip aus der Halterung und wähle deine Grifftechnik.</p></div>
-    ${game ? `<fieldset class="game-category"><legend>Kategorie</legend><label><input type="radio" name="game-gender" value="male" ${gender==="male"?"checked":""}> Mann</label><label><input type="radio" name="game-gender" value="female" ${gender==="female"?"checked":""}> Frau</label></fieldset>` : ""}
     <div class="choices">
     ${[true, false]
       .map(
@@ -362,42 +359,31 @@ function choose() {
   );
   $("#pull").onclick = () => start(true);
   $("#push").onclick = () => start(false);
-  if(game){
-    const updateCategory=()=>{ $("#pull").disabled=$("#push").disabled=!gender; };
-    for(const input of main.querySelectorAll("[name=game-gender]"))input.onchange=()=>{gender=input.value;updateCategory();};
-    updateCategory();
-  }
 }
 function start(out) {
   pull = out;
-  if (disconnect || demo) begin();
+  if (disconnect) begin();
   else {
     if (page === "result") choose();
     pending = true;
     connection();
   }
 }
-$("#demo").onclick = () => {
-  dialog.close();
-  demo = true;
-  begin();
-};
 dialog.oncancel = () => {
   pending = false;
 };
 
 function begin() {
-  if (demo) force = 0;
   if (game) {
     show(
       "playing",
-      `<div class="game-nav"><button id="leave"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>Spiel beenden</button></div><div class="arena"></div><div class="controls"><div class="game-title"><small>${direction()}</small><h2>${games[game][0]}</h2><p class="gameHint"></p></div></div>
-    ${demo ? '<label class="sim">Demo · Kraftregler<input type="range" min="0" step=".1" value="0"></label>' : ""}`,
+      `<div class="game-nav"><button id="leave"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>Spiel beenden</button></div><div class="arena"></div><div class="controls"><div class="game-title"><small>${direction()}</small><h2>${games[game][0]}</h2><p class="gameHint"></p></div></div>`,
     );
     $("#leave").onclick = selectGame;
-    engine = playGame($(".playing"), game, demo, pull, (row) => {
-      const mode=pull?"pull":"push", key=boardKey(game,mode,gender);
-      if (!demo && gameBoardsReady && isGameRecord(gameBoards,game,mode,gender,row) && (!freeBest[key] || compareGame(row,freeBest[key])<0)) {
+    engine = playGame($(".playing"), game, pull, (row) => {
+      const mode=pull?"pull":"push", key=boardKey(game,mode,"anonymous");
+      const categories = gender ? [gender] : ["male", "female"];
+      if (gameBoardsReady && categories.some(category => isGameRecord(gameBoards,game,mode,category,row)) && (!freeBest[key] || compareGame(row,freeBest[key])<0)) {
         freeBest[key]=row;
         freeRecord(row.value,row.points);
         return true;
@@ -406,7 +392,7 @@ function begin() {
     });
     sample = engine.update;
     sample(force * (pull ? 1 : -1));
-    if (!demo && !gameBoardsReady) {
+    if (!gameBoardsReady) {
       const notice = document.createElement("p");
       notice.className = "game-ranking-status";
       notice.textContent = "Rangliste wird geladen …";
@@ -438,36 +424,32 @@ function live() {
   show(
     "live",
     `<h1>Jetzt ${direction().toLowerCase()}!</h1>
-    <div class="board"><b id="status"></b>
+    <div class="board live-panel"><div class="live-reading"><b id="status"></b>
       <output>0,0 kg</output>
       <div class="track"><div id="bar"></div><div id="marker"></div></div>
       <p id="tip">${action()}</p>
-    </div>
-    ${demo ? '<label class="sim">Demo · Kraft mit dem Regler simulieren<input type="range" min="0" max="60" step=".1" value="0"></label>' : ""}`,
+      </div>
+      <figure><figcaption>Kraftverlauf <span>kg</span></figcaption>
+        <canvas id="force-chart" role="img" aria-label="Kraft in Kilogramm über die Zeit in Sekunden"></canvas>
+      </figure>
+    </div>`,
   );
+  const chart = forceChart($("#force-chart"));
+  chart.add(0);
   let peak = 0,
     released;
   const status = $("#status"),
     tip = $("#tip");
   sample = (value) => {
+    chart.add(value);
     if (value >= 2) {
       peak = Math.max(value, peak);
       released = null;
     }
   };
-  if (demo) {
-    const slider = $("input");
-    slider.oninput = () => {
-      force = Number(slider.value) * (pull ? 1 : -1);
-      sample(Math.abs(force));
-    };
-    slider.onchange = () => {
-      force = 0;
-      slider.value = 0;
-    };
-  }
   function update(now) {
     const value = force * (pull ? 1 : -1);
+    chart.draw(now);
     const percent = Math.max(0, Math.min(100, value * (100 / 60)));
     $("output").textContent = kg(Math.max(0, value));
     $("#marker").style.left = $("#bar").style.width = percent + "%";
@@ -481,7 +463,7 @@ function live() {
           return result(Number(peak.toFixed(1)));
         }
       } else released = null;
-    } else if (demo) hint = "Schiebe den Regler und lass ihn los.";
+    }
     tip.textContent = value <= -2 ? "Andere Richtung! " + action() : hint;
     frame = requestAnimationFrame(update);
   }
@@ -502,17 +484,24 @@ function renderRows(visible, own, format, target = $("#leaders"), showPoints = f
 }
 
 function freeRecord(value, points) {
+  const qualifies = category => isGameRecord(gameBoards,game,pull?"pull":"push",category,{value,points});
+  const certain = gender ? qualifies(gender) : qualifies("male") && qualifies("female");
   show(
     "record-entry",
     `<div class="record-entry-card">
       <div class="record-heading"><span class="record-emblem" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 3h8v6a4 4 0 0 1-8 0V3ZM8 5H4v2a4 4 0 0 0 4 4m8-6h4v2a4 4 0 0 1-4 4m-4 2v5m-5 3h10m-8-3h6v3"/></svg></span>
-      <div><h1>Neuer Rekord!</h1><p>${games[game][0]} · ${impulseFormat(value)} · ${points} Punkte</p></div></div>
-      <p>Möchtest du deinen Rekord in die Rangliste eintragen?</p>
+      <div><h1>${certain ? "Neuer Rekord!" : "Rekord möglich!"}</h1><p>${games[game][0]} · ${impulseFormat(value)} · ${points} Punkte</p></div></div>
+      <p>Möchtest du dein Ergebnis in der Rangliste speichern?</p>
       <form>
         <label for="record-name">Dein Vorname oder Spitzname</label>
         <input id="record-name" placeholder="Name eingeben" maxlength="22" autocomplete="off" enterkeyhint="done" required>
+        <fieldset class="game-category" hidden disabled><legend>Kategorie für die Rangliste</legend>
+          <label><input type="radio" name="category" value="male" required>Mann</label>
+          <label><input type="radio" name="category" value="female" required>Frau</label>
+        </fieldset>
+        <p id="record-status" role="status" hidden></p>
         ${button("save-record", "In Rangliste eintragen")}
-        <button type="button" id="skip-record">Anonym weiterspielen</button>
+        <button type="button" id="skip-record">Ohne Speichern weiterspielen</button>
         <button type="button" id="leave">Spiel beenden</button>
       </form>
       <small>Dein Name, deine Kategorie, der Gesamtimpuls und die Punkte werden lokal gespeichert und bei Internetverbindung öffentlich in der Event-Rangliste und im PDF angezeigt. Ohne Eintrag wird nichts gespeichert.</small>
@@ -573,24 +562,37 @@ function freeRecord(value, points) {
     input.removeEventListener("blur", blurRecord);
     clearKeyboard();
   };
-  input.oninput = () => { save.disabled = !input.value.trim(); };
-  form.onsubmit = (event) => {
+  const categories = form.querySelector("fieldset");
+  const status = $("#record-status");
+  function validate() {
+    const named = !!input.value.trim();
+    categories.hidden = categories.disabled = !named;
+    if (!named) form.elements.category.value = "";
+    const selected = form.elements.category.value;
+    const eligible = named && !!selected && qualifies(selected);
+    save.disabled = !eligible;
+    status.hidden = !selected;
+    status.textContent = eligible ? "Neuer Rekord!" : "In dieser Kategorie reicht es leider nicht für einen neuen Rekord.";
+  }
+  input.value = name;
+  form.elements.category.value = gender;
+  validate();
+  input.oninput = validate;
+  categories.onchange = validate;
+  form.onsubmit = event => {
     event.preventDefault();
-    const entryName = input.value.trim();
-    if (entryName && !demo && isGameRecord(gameBoards,game,pull?"pull":"push",gender,{value,points})) {
-      result(value, entryName, points);
-    } else if (entryName) {
-      // Another tab may have recorded an equal or better score meanwhile.
-      save.disabled = true;
-      form.querySelector("label").textContent = "Der Rekord wurde inzwischen erreicht oder übertroffen.";
-    }
+    validate();
+    if (save.disabled) return;
+    gender = form.elements.category.value;
+    name = input.value.trim();
+    result(value, name, points);
   };
   $("#skip-record").onclick = () => start(pull);
   $("#leave").onclick=selectGame;
 }
 
 function result(value, entryName = name, points = 0) {
-  const newRecord = game && !demo && isGameRecord(gameBoards,game,pull?"pull":"push",gender,{value,points});
+  const newRecord = game && isGameRecord(gameBoards,game,pull?"pull":"push",gender,{value,points});
   const mode = pull ? "pull" : "push";
   const category = gender === "male" ? "Mann" : "Frau";
   const format = game ? impulseFormat : kg;
@@ -604,7 +606,7 @@ function result(value, entryName = name, points = 0) {
         <p>${game ? games[game][0] + " · " + direction() + " · " + category : direction() + " · " + category}</p>
         <strong class="score">${format(value)}</strong>${game?`<p>${points} Punkte</p>`:""}
         <b id="rank">Platzierung wird ermittelt …</b>
-        <small id="saved">${demo ? "Demo · ohne Eintrag" : game ? "Wird gespeichert …" : publish ? "Wird gespeichert …" : "Ohne öffentlichen Eintrag"}</small>
+        <small id="saved">${game || publish ? "Wird gespeichert …" : "Ohne öffentlichen Eintrag"}</small>
       </div>
       <div class="board"><h2>${game ? "Rangliste" : "Kraftreaktor Challenge"}</h2>
         <p>${game ? games[game][0] + " · " + direction() + " · " + category : direction() + " · " + category} · Bestwerte</p>
@@ -627,7 +629,7 @@ function result(value, entryName = name, points = 0) {
     if (seconds <= 0) return game ? selectGame() : home();
     $("#seconds").textContent = seconds;
   }, 200);
-  const request = { name: entryName, value, points, gender, mode, publish, demo, game };
+  const request = { name: entryName, value, points, gender, mode, publish, game };
   const score = game
     ? eventService().then(service=>service.saveGameRecord(request)).then(boards=>{
         updateGameBoards(boards);
@@ -652,7 +654,7 @@ function result(value, entryName = name, points = 0) {
       if (!panel.isConnected) return;
       $("#rank").textContent = "Rangliste nicht verfügbar";
       $("#saved").textContent =
-        request.demo || (!request.game && !request.publish)
+        !request.game && !request.publish
           ? "Kein Eintrag. Prüfe die Verbindung."
           : "Speicherung nicht bestätigt. Bitte prüfe die Verbindung.";
     });
@@ -660,46 +662,73 @@ function result(value, entryName = name, points = 0) {
 
 function connection(message) {
   const supported = !!native || !!navigator.bluetooth;
-  $("#demo").hidden = !pending || !!disconnect;
   $("#powerHelp").hidden = !!disconnect || !supported;
   $("#message").textContent =
     message ||
     (disconnect
       ? "Der Griff ist verbunden."
       : supported
-        ? "Tippe auf „Bluetooth verbinden“ und wähle „DynoGrip“ aus der Liste."
-        : "Öffne die Seite in Chrome auf dem Android-Tablet, um den Griff zu verbinden. Ohne Griff kannst du die Demo nutzen.");
+        ? native?.hasRemembered()
+          ? "Schalte den DynoGrip ein. Bekannte Griffe verbinden sich automatisch. Für einen neuen Griff tippe auf „Bluetooth verbinden“."
+          : "Tippe auf „Bluetooth verbinden“ und wähle „DynoGrip“ aus der Liste."
+        : "Öffne die Seite in Chrome auf dem Android-Tablet, um den Griff zu verbinden.");
   $("#pair").hidden = !supported;
-  $("#pair").textContent = disconnect ? "Trennen" : "Bluetooth verbinden";
+  $("#pair").textContent = disconnect ? (native ? "DynoGrip ausschalten" : "Trennen") : "Bluetooth verbinden";
   dialog.showModal();
   activity();
 }
 function setConnected(stop) {
   disconnect = stop;
   force = 0;
-  if (stop) demo = false;
   $("#connect span").textContent = stop ? "Verbunden" : "Bluetooth verbinden";
   $("#connect").classList.toggle("connected", !!stop);
   if (stop && pending && page === "choose") begin();
-  else if (!stop && ["count", "live", "playing"].includes(page) && !demo)
+  else if (!stop && ["count", "live", "playing"].includes(page))
     choose();
 }
 $("#pair").onclick = async () => {
   clearTimeout(reconnectTimer);
   if (disconnect) {
-    dialog.close();
     const stop = disconnect;
-    disconnect = null;
-    stop();
+    $("#pair").disabled = true;
+    try {
+      if (native) await stop();
+      else { disconnect = null; stop(); }
+      dialog.close();
+    } catch {
+      connection("Ausschalten fehlgeschlagen. Bitte erneut versuchen.");
+    } finally {
+      $("#pair").disabled = false;
+    }
     return;
+  }
+  $("#pair").disabled=true;
+  if(activeScan){
+    activeScan.controller.abort();
+    await activeScan.done;
   }
   await pairGrip(false);
 };
-function scheduleReconnect() {
-  if(!native?.hasRemembered()||disconnect||connectingGrip)return;
+function scheduleReconnect(delay=800) {
+  if(!native?.hasRemembered() || disconnect || connectingGrip || activeScan || document.hidden)return;
   clearTimeout(reconnectTimer);
-  reconnectTimer=setTimeout(()=>void pairGrip(true),Math.min(10000,800*2**Math.min(reconnectAttempt++,4)));
+  reconnectTimer=setTimeout(scanForGrip,delay);
 }
+async function scanForGrip(){
+  if(disconnect || connectingGrip || activeScan || document.hidden)return;
+  const controller=new AbortController();
+  const done=native.scanKnown(controller.signal).catch(()=>null);
+  activeScan={controller,done};
+  const id=await done;
+  activeScan=null;
+  if(controller.signal.aborted || document.hidden)return;
+  if(id)await pairGrip(id);
+  else scheduleReconnect(1500);
+}
+if(native)document.addEventListener("visibilitychange",()=>{
+  if(document.hidden)clearTimeout(reconnectTimer);
+  else scheduleReconnect(0);
+});
 async function pairGrip(remembered) {
   if(connectingGrip||disconnect)return;
   connectingGrip=true;
@@ -708,29 +737,27 @@ async function pairGrip(remembered) {
   try {
     const stop = await connect(
       (value) => {
-        if (!demo) {
-          force = value;
-          sample?.(value * (pull ? 1 : -1));
-          // Ignore the constant BLE stream, zero drift and a stuck grip.
-          if (
-            ["live", "playing"].includes(page) &&
-            Math.abs(value - lastForce) > 0.6
-          ) {
-            if (Math.abs(value) > 0.8 || Math.abs(lastForce) > 0.8) activity();
-            lastForce = value;
-          }
+        force = value;
+        sample?.(value * (pull ? 1 : -1));
+        // Ignore the constant BLE stream, zero drift and a stuck grip.
+        if (
+          ["live", "playing"].includes(page) &&
+          Math.abs(value - lastForce) > 0.6
+        ) {
+          if (Math.abs(value) > 0.8 || Math.abs(lastForce) > 0.8) activity();
+          lastForce = value;
         }
       },
-      () => {
+      (poweredOff) => {
         const lost = !!disconnect;
         setConnected(null);
+        scheduleReconnect();
+        if (poweredOff === true) return;
         if (lost && page !== "result")
           connection(native?"Verbindung getrennt. Automatische Wiederverbindung läuft …":"Die Verbindung wurde getrennt. Verbinde den Griff erneut.");
-        scheduleReconnect();
       },
       {remembered},
     );
-    reconnectAttempt=0;
     dialog.close();
     setConnected(stop);
   } catch (error) {
@@ -747,7 +774,7 @@ async function pairGrip(remembered) {
   } finally {
     connectingGrip=false;
     $("#pair").disabled = false;
-    if(remembered&&!disconnect)scheduleReconnect();
+    if(!disconnect)scheduleReconnect(remembered?6000:800);
   }
 }
 $("#connect").onclick = () => connection();
@@ -757,29 +784,76 @@ $("#close").onclick = () => {
 };
 $("#home").onclick = home;
 $("#full").onclick = () => {
-  if(native){nativeFullscreen=!nativeFullscreen;void native.setFullscreen(nativeFullscreen);return;}
+  if(native)return;
   return document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();
 };
 $("#android-settings").onclick=showAndroidSettings;
 function showAndroidSettings(){
-  if(!native)return;
-  show("android-settings-page",`<h1>Event-App Einstellungen</h1>
-    <form id="android-login"><h2>Veranstalter</h2><p id="android-account">Anmeldestatus wird geprüft …</p>
-    <label>E-Mail<input type="email" name="email" autocomplete="username" required></label>
-    <label>Passwort<input type="password" name="password" autocomplete="current-password" required></label>
-    <button class="primary" type="submit">Anmelden</button><button type="button" id="android-logout">Abmelden</button></form>
-    <div class="board android-options"><h2>Tablet-Betrieb</h2><p>Version ${native.version}</p>
-    <button class="primary" id="pin-screen">Bildschirm fixieren</button><button class="primary" id="unpin-screen">Fixierung beenden</button>
-    <button class="primary" id="check-update">Nach Updates suchen</button><button class="primary" id="open-updates">Downloads öffnen</button><p id="android-info" role="status"></p></div>`,home);
-  const form=$("#android-login"), account=$("#android-account"), info=$("#android-info");
-  async function refreshAccount(){try{const a=await(await eventService()).androidAccount();if(account.isConnected)account.textContent=a.email?(a.email+(a.allowed?" · Event freigegeben":" · Event nicht freigegeben")):"Nicht angemeldet";}catch{if(account.isConnected)account.textContent="Anmeldestatus nicht verfügbar";}}
-  form.onsubmit=async e=>{e.preventDefault();const btn=form.querySelector("button[type=submit]");btn.disabled=true;try{const service=await eventService();const ok=await service.androidLogin(form.elements.email.value,form.elements.password.value);form.elements.password.value="";info.textContent=ok?"Anmeldung erfolgreich":"Anmeldung erfolgt, aber Event ist nicht freigegeben";await refreshAccount();}catch(e){info.textContent="Anmeldung fehlgeschlagen. Bitte Daten und Internetverbindung prüfen.";}finally{form.elements.password.value="";btn.disabled=false;}};
-  $("#android-logout").onclick=async()=>{try{await(await eventService()).androidLogout();await refreshAccount();}catch(e){info.textContent=e.message;}};
-  $("#pin-screen").onclick=()=>native.setKiosk(true).catch(e=>{info.textContent=e.message;});
-  $("#unpin-screen").onclick=()=>native.setKiosk(false).catch(e=>{info.textContent=e.message;});
-  $("#check-update").onclick=async()=>{info.textContent="Suche nach Updates …";try{const update=await native.checkUpdate();info.textContent=update.available?"Neue Version verfügbar: "+update.tag:"Keine neuere veröffentlichte Android-Version gefunden.";}catch{info.textContent="Updateprüfung derzeit nicht möglich.";}};
-  $("#open-updates").onclick=()=>native.openUpdates().catch(e=>{info.textContent=e.message;});
-  void refreshAccount();
+  if(!native || page !== "home")return;
+  show("android-settings-page",`<h1>Einstellungen</h1>
+    <form id="android-login" autocomplete="off">
+      <p>Bitte melde dich für Änderungen mit deinem Veranstalterkonto an.</p>
+      <label>E-Mail<input type="email" name="email" autocomplete="off" autocapitalize="none" spellcheck="false" required></label>
+      <label>Passwort<input type="password" name="password" autocomplete="off" required></label>
+      <button class="primary" type="submit">Anmelden</button>
+      <p role="status"></p>
+    </form>`,home);
+  const form=$("#android-login");
+  const lock=()=>{if(document.hidden)home();};
+  document.addEventListener("visibilitychange",lock);
+  releasePageListeners=()=>{
+    form.reset();
+    document.removeEventListener("visibilitychange",lock);
+  };
+  form.onsubmit=async e=>{
+    e.preventDefault();
+    const btn=form.querySelector("button"), message=form.querySelector("[role=status]");
+    if(btn.disabled)return;
+    btn.disabled=true;
+    message.textContent="Anmeldung wird geprüft …";
+    try{
+      const service=await eventService();
+      if(!form.isConnected)return;
+      const login=service.androidLogin(form.elements.email.value.trim(),form.elements.password.value,()=>form.isConnected);
+      form.reset();
+      const ok=await login;
+      if(!form.isConnected)return;
+      if(!ok){message.textContent="Dieses Konto hat keine Berechtigung für das Event.";return;}
+      const panel=document.createElement("div");
+      panel.className="board android-options";
+      panel.innerHTML=`<h2>Tablet-Betrieb</h2><p>Version ${native.version}</p>
+        <button class="primary" id="power-schedule" aria-describedby="schedule-hint">Ein- und Ausschaltzeiten ändern</button>
+        <small id="schedule-hint">Im Systemmenü auf „Schedule power on &amp; off“ tippen.</small>
+        <button class="primary" id="pin-screen">Bildschirm fixieren</button>
+        <button class="primary" id="unpin-screen">Fixierung beenden</button>
+        <button class="primary" id="check-update">Nach Updates suchen</button>
+        <button class="primary" id="open-updates">Downloads öffnen</button>
+        <button id="android-logout">Veranstalter abmelden</button><p id="android-info" role="status"></p>`;
+      form.replaceWith(panel);
+      const info=$("#android-info");
+      function bind(id,action){
+        $(id).onclick=async()=>{
+          if(!panel.isConnected || document.hidden)return;
+          try{
+            if(!await service.authorized())return panel.isConnected && home();
+            if(panel.isConnected && !document.hidden)await action();
+          }catch(error){info.textContent=error.message;}
+        };
+      }
+      bind("#android-logout",async()=>{await service.androidLogout();if(panel.isConnected)home();});
+      bind("#power-schedule",()=>native.openPowerSchedule());
+      bind("#pin-screen",()=>native.setKiosk(true));
+      bind("#unpin-screen",()=>native.setKiosk(false));
+      bind("#open-updates",()=>native.openUpdates());
+      bind("#check-update",async()=>{
+        info.textContent="Suche nach Updates …";
+        const update=await native.checkUpdate();
+        info.textContent=update.available?"Neue Version verfügbar: "+update.tag:"Keine neuere Android-Version gefunden.";
+      });
+      activity();
+    }catch{message.textContent="Anmeldung fehlgeschlagen. Bitte Zugangsdaten und Internetverbindung prüfen.";}
+    finally{form.reset();btn.disabled=false;}
+  };
 }
 home();
 paintSyncStatus();

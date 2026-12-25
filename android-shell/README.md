@@ -29,6 +29,10 @@ APK: `android/app/build/outputs/apk/debug/app-debug.apk`. For Android Studio: `n
 
 The APK includes web files and game sound/graphics assets downloaded at build time; no remote application URL is used to start the app. Firebase cache and the durable event outbox are reused. First authentication and initial data download require internet; cached branding images can depend on Android WebView caching. Do not clear app storage while results are pending.
 
+## Start automatically on an event tablet
+
+In Android Settings → Apps → Default apps → Home app, select DynoForce Event. Android opens it at startup (after unlocking if required) and when Home is pressed. To restore the normal tablet home screen, open Settings from Quick Settings and select the original launcher in the same menu. This choice is local to the tablet and optional.
+
 ## Stable signing and updates
 
 Create a dedicated private signing keystore and configure these GitHub Actions repository secrets:

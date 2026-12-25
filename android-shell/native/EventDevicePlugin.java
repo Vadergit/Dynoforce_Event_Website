@@ -56,6 +56,19 @@ public class EventDevicePlugin extends Plugin {
       }catch(Exception e){call.reject("Drucken nicht möglich",e);}
     });
   }
+  @PluginMethod public void openPowerSchedule(PluginCall call) {
+    getActivity().runOnUiThread(() -> {
+      // Lenovo hosts the schedule in a private fragment. Open its public parent.
+      Intent system = new Intent(Intent.ACTION_MAIN).setClassName(
+          "com.android.settings", "com.android.settings.Settings$SystemDashboardActivity");
+      try {
+        getActivity().startActivity(system);
+        call.resolve();
+      } catch (android.content.ActivityNotFoundException | SecurityException unavailable) {
+        call.reject("Öffne Android-Einstellungen → System → Schedule power on & off.");
+      }
+    });
+  }
   @PluginMethod public void openUpdates(PluginCall call) {
     getActivity().runOnUiThread(()->{
       try{getActivity().startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://github.com/Vadergit/Dynoforce_Event_Website/releases")));call.resolve();}
