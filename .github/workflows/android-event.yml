@@ -8,7 +8,26 @@ on:
 permissions:
   contents: write
 jobs:
+  release-source:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      build: ${{ steps.source.outputs.build }}
+    steps:
+      - id: source
+        name: Skip a second publication of a locally signed pilot release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [[ "$GITHUB_REF_TYPE" == tag ]] && gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "build=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "build=true" >> "$GITHUB_OUTPUT"
+          fi
   build:
+    needs: release-source
+    if: needs.release-source.outputs.build == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
